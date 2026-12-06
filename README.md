@@ -73,9 +73,25 @@ SSO ではないロイロ専用の学校 ID を使う場合は `LoiLoNote.from_n
 
 個別メソッドと入力フィールドは [エンドポイント定義](loilonote/_operations.py) または `help(loilo.list_notes)` を参照してください。パスの ID は位置引数またはキーワード引数、クエリやボディはキーワード引数です。バイナリ入力には `Upload(filename, content, content_type)` または `bytes`、ダウンロードには `bytes`（一部でリビジョン付き `Download`）を使います。既知のレスポンスには型を付け、その他は JSON をそのまま返します。ページングは応答に `next_page_key` があれば、次の呼び出しで同じ引数名で渡します。
 
-**実アカウントで検証した範囲:** Google ログイン済み Chrome の認証情報取得、授業の一覧・詳細・終了年度、個人・共有ノート一覧、ノートの HEAD、タイムライン、提出箱一覧（`limit` 省略）、資料箱一覧・フォルダ内容、検索用アプリトークン交換です。グループ一覧はこのアカウントで 403 でした。**書き込み、他の読み取り API、リアルタイム通信は実アカウント未検証です。** 書き込みメソッドはサーバーのデータを変更します。自分が操作を許可されたデータにだけ利用してください。
+書き込みメソッドはサーバーのデータを変更します。自分が操作を許可されたデータにだけ利用してください。
 
 `APIError` には `status_code` があり、401/403/429 はそれぞれ専用の例外になります。通信失敗は `TransportError`、認証や応答形式の問題は `AuthenticationError`、`ProtocolError` です。エラー本文、資格情報、トークン付き URL は例外に含めません。資格情報をソースコード、ログ、コミットに残さないでください。
+
+## 実アカウント検証
+
+Google ログイン済み Chrome と生徒アカウント1件で確認した結果です。別ロールやすべての引数の組み合わせは未検証です。
+
+| 結果 | メソッドと確認内容 |
+| --- | --- |
+| 認証・授業・ユーザー | Chrome からのセッション取得、`list_courses`、`list_closed_years`、`list_closed_courses`、`get_course`、`get_course_user_status`、`get_course_teacher_status`、`get_course_temporary_teachers`、`get_user`（本人）、`get_user_group`（所属グループ）。 |
+| ノート・添付 | `list_notes`（授業・自主学習）、`list_shared_notes`、`list_trashed_notes`（自主学習）、`get_course_note`、`get_note_info`、`get_note_headers`、`download_note`（ZIP の `header`、`version`、`body` を確認）、`download_asset`（ZIP）、`get_asset_info`、`get_asset_metadata`、`get_asset_thumbnail`（画像バイナリ）。 |
+| 資料箱 | `list_shared_material_subjects`、`get_material_folder`、`get_material_folder_path`、`list_trashed_material_folders`、`list_trashed_documents`（ごみ箱は個人ルートで成功）。 |
+| 通知・その他 | `list_timeline`、`get_timeline_unread_count`、`list_mobile_pushes`、`get_share_work_config`、`get_ogp_metadata`（公開 LoiLo URL）、`get_screen_sharing_state`（配信なしの 404 を `None` として返す。配信中はモックのみ）。画面共有は開始していません。 |
+| 検索・リアルタイム | `authenticate_app`（検索・通知）、`search_notes`、`search_materials`（WebSocket で応答を受信）、`connect_notifications`（接続し、自分のテストノートへの購読を送信。イベント受信は未確認）。 |
+| 書き込み | `create_note`、`rename_note`、`upload_note`、`delete_note`。自主学習ノートだけを作成・改名・更新（バージョン2を確認）。作成した2件は通常削除して一覧から消え、本人のごみ箱に移ったことを確認。完全削除は確認していません。 |
+| 200 未確認 | `get_courses_attributes` は試した `ids` で 400（受理される形式は不明）。`list_user_groups`、`get_user_group_code`、`list_subject_courses`、`list_send_reservations`、`list_trashed_shared_notes` と共有資料箱のごみ箱2種は 403。`get_note_thumbnail`、`get_asset_page_metadata` は選んだ対象・引数で 404。 |
+| 対象なし・未実行 | `get_user_group_by_code` はコード未取得、`get_screen_sharing_readiness` は配信なし。`get_note_group`、`list_note_group_notes`、共有ノートのメンバー・サムネイル・履歴・スナップショット・コマンドログ、資料の本体・パス・レイヤー・各スナップショットやサムネイル、小テスト・出席の表紙は検証対象となるデータを確認できず未実行。`connect_share` は他人に影響しない共同編集ルームがなく未実行。ネイティブログインも未実行。 |
+| 今回の対象外 | 提出関連 API（`list_submissions` の読み取りのみ今回より前に確認）、送信、共有設定変更、画面共有、授業参加、アカウント変更、上記以外の書き込み。 |
 
 ## 開発と疎通確認
 

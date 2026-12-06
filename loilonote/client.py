@@ -9,7 +9,7 @@ import httpx
 from ._operations import Operation, Operations
 from ._transport import WEB, Transport
 from .auth import Session, login_native, session_from_browser, session_from_cookie
-from .errors import AuthenticationError, ProtocolError
+from .errors import APIError, AuthenticationError, ProtocolError
 from .models import AppToken, Download, NoteHeaders, Upload
 
 _LANGUAGE = {
@@ -185,15 +185,20 @@ class LoiLoNote(Operations):
         elif operation.encoding == "raw":
             headers["Content-Type"] = content_type or "application/octet-stream"
             options["content"] = payload
-        response = self._transport.checked(
-            f"{operation.method} {operation.route}",
-            operation.method,
-            origin + path,
-            params=params,
-            headers=headers,
-            download=response_type.startswith(("bytes", "download")),
-            **options,
-        )
+        try:
+            response = self._transport.checked(
+                f"{operation.method} {operation.route}",
+                operation.method,
+                origin + path,
+                params=params,
+                headers=headers,
+                download=response_type.startswith(("bytes", "download")),
+                **options,
+            )
+        except APIError as error:
+            if response_type == "optional_json" and error.status_code == 404:
+                return None
+            raise
         return self._decode(response, response_type)
 
     @staticmethod
@@ -226,7 +231,7 @@ class LoiLoNote(Operations):
                 revision,
                 response.headers.get("Loilo-Note-Next-Page-Key"),
             )
-        if response.status_code == 204 and response_type == "json":
+        if response.status_code == 204 and response_type in {"json", "optional_json"}:
             return None
         try:
             data = response.json()
@@ -239,7 +244,7 @@ class LoiLoNote(Operations):
     def search_notes(
         self, text_query: str, *, timeout: float = 15.0
     ) -> list[dict[str, Any]]:
-        """Search notes by text. Not live verified."""
+        """Search notes by text. Live read verified for one account."""
         from ._realtime import search
 
         return search(self, text_query, materials=False, timeout=timeout)
@@ -247,13 +252,13 @@ class LoiLoNote(Operations):
     def search_materials(
         self, text_query: str, *, timeout: float = 15.0
     ) -> dict[str, Any]:
-        """Search material boxes by text. Not live verified."""
+        """Search material boxes by text. Live read verified for one account."""
         from ._realtime import search
 
         return search(self, text_query, materials=True, timeout=timeout)
 
     def connect_notifications(self, *, timeout: float = 15.0):
-        """Open a push WebSocket; use the result as a context manager. Not live verified."""
+        """Open a push WebSocket as a context manager. Connection verified; event delivery unverified."""
         from ._realtime import connect_notifications
 
         return connect_notifications(self, timeout=timeout)
