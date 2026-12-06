@@ -4,13 +4,25 @@
 
 ## インストール
 
+Python 3.10 以上が必要です。GitHub Actions では 3.10〜3.13 をテストします。
+以下はリポジトリのルートから実行してください。
+
 ```sh
-python -m pip install .
+python -m pip install -r requirements.txt
 # ログイン済み Chrome に接続する場合
 python -m pip install '.[browser]'
 # 検索、通知 WebSocket、共同編集 Socket.IO を使う場合
 python -m pip install '.[realtime]'
+# テスト・整形チェック・パッケージの検証をする場合
+python -m pip install -r requirements-dev.txt
 ```
+
+依存関係は `pyproject.toml` で管理し、requirements ファイルは同じ定義を参照します。
+通常のインストールには HTTP 通信用の httpx と、描画・画像処理用の Pillow が含まれます。
+Playwright とリアルタイム通信用の依存関係は、対応する機能を使わなければ不要です。
+
+`v*` タグを push すると、チェック通過後に GitHub Release にソース配布物と wheel が添付されます。
+PyPI への公開は行いません。
 
 ## Google または Microsoft でログインする
 
