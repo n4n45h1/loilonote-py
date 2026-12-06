@@ -1,4 +1,5 @@
 from .auth import Session, session_from_browser
+from .card_media import add_card_recording, add_photo_card, add_quiz_card
 from .card_operations import (
     add_asset_card,
     connect_cards,
@@ -61,6 +62,9 @@ __all__ = [
     "UnauthorizedError",
     "Upload",
     "add_asset_card",
+    "add_card_recording",
+    "add_photo_card",
+    "add_quiz_card",
     "add_stroke",
     "add_text_card",
     "connect_cards",
