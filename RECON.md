@@ -87,15 +87,16 @@ Web 7.13.0 の公開バンドル、Chrome DevTools Protocol で観測した HTTP
 | 削除 | Web 内部は `cardDeleted`。カードと子孫を除く | `delete_card` の保存・再取得で確認。Chrome では確認ダイアログまで到達したが、削除はアーカイブに反映されなかった |
 | 別カードに入れる・取り出す | `data.tree_states` の `children`。Web 内部は `treeStateChanged` | `nest_card`。Python で移動・取り出しを保存・再取得。Chrome の操作による入れ子の保存は未確認 |
 | ノート ZIP | `POST /api/notes/{id}/export` に参照素材 ID の配列 | `export_note_archive` で ZIP を取得。通常の `download_note` はノート本体 |
-| カード PDF／画像／動画 | Web のエクスポートメニュー。PDF はクライアントのカード描画から生成 | Chrome で PDF と PNG のダウンロードを確認。動画と PDF／画像の Python 描画は未実装 |
+| カード PDF／画像／動画 | PDF・PNG はブラウザ内の描画処理から Blob を生成して保存。素材の取得とカード全体の出力は別処理 | Chrome で PDF と PNG のダウンロードを確認。動画と PDF／画像の Python 描画は未実装 |
 | 素材のダウンロード | `GET /api/assets/{id}`。元の素材であり、手書き等を合成しない | `download_card_asset` で PNG、Thinking Tool PDF、WAV の参照を解決し、元カードと同じバイト列を確認 |
 | ファイル・音楽 | `POST /api/generic_files` → `POST /api/assets`。素材は `content.asset.remote_id`、音声の再生範囲は `in_point` / `out_point` | Chrome で PNG・WAV を追加。`add_asset_card` は既存アセットから画像・PDF・音声カードを作成。BGM の設定と再生は未確認 |
 | シンキングツール | `type: "pdf"`、`content.usage: "thinking_tool"`、`page_size` / `page_index` を持つ | `add_asset_card(kind="thinking_tool")`。Chrome と Python で同じ 2 Circle Venn の表示を確認 |
 | テキスト | `type: "title"` と `gadgets.title` | `add_text_card`。検証は上記参照 |
-| 録音・カメラ | Web の録音参照は `gadgets.naration`。検証ブラウザにマイク・カメラが見えなかった | WAV インポートのみ実測。録音・撮影は未検証・未実装 |
-| 地図 | 公開モデルに `type: "map"` と `content.asset` が存在 | 個人ノートの作成経路は未確認。作成ヘルパなし |
-| テスト・アンケート | Web コードは補助サービスの `POST /api/quiz` → cover 取得 → `type: "quiz"` の `content.quiz_id` を参照 | Chrome で選択肢を確認。保存済みカードやクイズ作成成功は確認できず、カード作成ヘルパなし |
-| 印刷 | カード専用の API は未確認 | Chrome で出力した PDF を通常の PDF ビューアーから印刷可能。印刷操作自体は未検証 |
+| カメラ | 写真は JPEG を素材としてアップロードし、`type: "picture"` の `content.asset` から参照 | Chrome の仮想カメラで撮影・保存・再取得。`add_photo_card` で作った JPEG カードも Chrome で確認 |
+| 録音 | Web の録音参照は `gadgets.naration`。素材のメタデータに `duration` | Chrome の仮想マイクでは録音操作まで実行したが、UI 録音の保存は確認できず。`add_card_recording` は WAV の書き込み・再取得と Chrome の 1 秒の再生欄を確認 |
+| 地図 | 公開モデルに `type: "map"` と `content.asset` が存在 | 個人ノートの作成メニューと Web 追加ダイアログに地図の入口は見つからず。作成・保存の形式は未確認、ヘルパなし |
+| テスト・アンケート | 補助サービスのクイズ作成（`POST /api/quiz`）→ cover 取得 → `type: "quiz"` の `content.quiz_id` を参照 | Chrome でテストの作成と保存を確認。`add_quiz_card(preset="test")` で同じ本人所有テストを参照したカードを作り、再取得と表示を確認。アンケートは未検証 |
+| 印刷 | Web 7.13.0 のカード編集ではカード印刷用 API／操作を特定できず | カード PDF を出力してブラウザや PDF ビューアーで印刷する経路。実際のプリンター出力は未検証 |
 
 ```python
 from loilonote import connect_cards, download_card_asset, export_note_archive
@@ -114,3 +115,40 @@ note_zip = export_note_archive(loilo, note_id)
 ```
 
 構造を編集するヘルパは通常の個人ノート用です。連結先を上書きせず、既存の連結がサブツリーの外に伸びている場合は先に解除が必要です。折りたたみや特殊な連結グループには制限があります。複製はピン・お気に入りや外部のクイズ／出席レコードを複製しません。カード削除はノート内の参照を除くだけで、サーバー上の素材そのものは削除しません。`add_asset_card` はアセットをアップロードしないため、先に `upload_generic_file` と `create_asset` で用意するか、自分が利用できる既存アセットを指定してください。
+
+### 写真・録音・テスト
+
+```python
+from loilonote import add_card_recording, add_photo_card, add_quiz_card
+
+author = {"author_id": user_id, "author_name": display_name, "device_id": device_id}
+data, version, assets = add_photo_card(
+    loilo, loilo.download_note(note_id), jpeg_bytes, position=(0, 200), **author
+)
+loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
+
+data, version, assets = add_card_recording(
+    loilo,
+    loilo.download_note(note_id),
+    card_id,
+    wav_bytes,
+    updater_id=user_id,
+    device_id=device_id,
+)
+loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
+
+data, version, assets = add_quiz_card(
+    loilo,
+    loilo.download_note(note_id),
+    own_quiz_id,
+    preset="test",
+    position=(200, 200),
+    **author,
+)
+loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
+```
+
+- `add_photo_card` は JPEG／PNG の元データと 2 種類のサムネイルをアップロードします。カメラの起動自体は行いません。
+- `add_card_recording` はテキスト・写真・PDF カードに音声を添付します。PCM WAV はファイルから秒数を読み取り、WebM 音声は `format="webm", duration=秒数` を指定します（WebM の再生は未検証）。既存の録音には `replace=True` が必要です。
+- `add_quiz_card` は本人が所有する既存のクイズの cover を読み取るだけで、クイズ自体は作成・配信・回答しません。クイズを新設する低水準メソッドは `create_quiz(preset="test")` です。クイズの実体は別サービスにあり、カードを削除してもクイズ実体の削除にはなりません。
+- カード PDF は公開バンドルの `exportCardAsPdf` → PDF レンダラー → Blob、PNG は `exportCardAsImage` → Canvas → Blob を通り、どちらも `URL.createObjectURL` とダウンロードリンクで保存されます。既存素材はサーバーから取得する場合がありますが、生成結果を返すカードレンダリング API はこの経路にありません。Python 版には Web のフォント・手書き・子カードなどを合成するレンダラーがないため未対応です。

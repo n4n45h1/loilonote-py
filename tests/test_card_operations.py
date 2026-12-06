@@ -1,16 +1,21 @@
 import io
 import json
+import wave
 import zipfile
 from urllib.parse import parse_qs
 
 import httpx
 import pytest
+from PIL import Image
 
 from loilonote import (
     LoiLoNote,
     ProtocolError,
     Session,
     add_asset_card,
+    add_card_recording,
+    add_photo_card,
+    add_quiz_card,
     connect_cards,
     delete_card,
     disconnect_cards,
@@ -151,3 +156,95 @@ def test_card_tree_operations_reject_shared_archives():
 def test_duplicate_does_not_reuse_external_records(kind):
     with pytest.raises(ValueError, match="quiz or attendance"):
         duplicate_card(_archive(first_type=kind), "a", position=(0, 0), **UPDATER)
+
+
+def test_photo_and_recording_uploads_use_assets_and_preserve_other_references():
+    original = _archive(extension=b"preserved")
+    image = io.BytesIO()
+    Image.new("RGB", (800, 400)).save(image, format="JPEG")
+    audio = io.BytesIO()
+    with wave.open(audio, "wb") as wav:
+        wav.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        wav.writeframes(b"\0\0" * 8000)
+    uploaded = []
+    assets = []
+
+    def handler(request):
+        if request.url.path == "/api/generic_files":
+            uploaded.append((request.url.params["extension"], request.content))
+            return httpx.Response(200, json={"id": f"file-{len(uploaded)}"})
+        assert request.url.path == "/api/assets"
+        assets.append(json.loads(request.content))
+        return httpx.Response(200, json={"result": f"asset-{len(assets)}"})
+
+    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+        pic, version, refs = add_photo_card(
+            client,
+            original,
+            image.getvalue(),
+            author_id=2,
+            author_name="Test",
+            device_id="device",
+            position=(100, 200),
+        )
+        assert (version, refs) == (2, ["asset-1", "music"])
+        card = _data(pic)["frames"][-1]
+        assert card["content"]["size"] == {"width": 800, "height": 400}
+        assert card["content"]["asset"] == {"extension": ".jpg", "remote_id": "asset-1"}
+        recorded, version, refs = add_card_recording(
+            client, pic.content, card["id"], audio.getvalue(), **UPDATER
+        )
+        assert (version, refs) == (3, ["asset-1", "asset-2", "music"])
+        card = _data(recorded)["frames"][-1]
+        assert card["metadata"]["duration"] == 1
+        assert card["gadgets"]["naration"] == {
+            "start_point": 0,
+            "start_point_adjustment": 0,
+            "source_volume": 1,
+            "asset": {"extension": ".wav", "remote_id": "asset-2"},
+        }
+        with pytest.raises(ValueError, match="already has a recording"):
+            add_card_recording(
+                client, recorded.content, card["id"], audio.getvalue(), **UPDATER
+            )
+
+    assert uploaded[0] == (".jpg", image.getvalue())
+    assert uploaded[3] == (".wav", audio.getvalue())
+    for item, size in zip(uploaded[1:3], ((640, 320), (160, 80)), strict=True):
+        assert item[0] == ".png"
+        with Image.open(io.BytesIO(item[1])) as preview:
+            assert preview.size == size
+    assert json.loads(assets[0]["thumbnails"]) == [
+        {"index": 0, "medium": "file-2", "small": "file-3"}
+    ]
+    assert json.loads(assets[1]["metadata"]) == [{"duration": 1}]
+
+
+def test_quiz_card_references_owned_cover_without_creating_new_quiz():
+    class QuizService:
+        def get_quiz_cover(self, quiz_id):
+            assert quiz_id == "existing-quiz"
+            return {"author": {"id": "2"}, "title": "Example", "questionCount": 3}
+
+    arguments = {
+        "author_id": 2,
+        "author_name": "Test",
+        "device_id": "device",
+        "position": (0, 0),
+        "preset": "test",
+    }
+    original = _archive(extension=b"preserved")
+    payload, version, assets = add_quiz_card(
+        QuizService(), original, "existing-quiz", **arguments
+    )
+    assert (version, assets) == (2, ["music"])
+    card = _data(payload)["frames"][-1]
+    assert card["type"] == "quiz"
+    assert card["content"]["quiz_id"] == "existing-quiz"
+    assert card["content"]["title"] == "Example"
+    assert card["content"]["question_count"] == 3
+    assert _data(payload)["tree_states"][-1]["id"] == card["id"]
+    with pytest.raises(ValueError, match="belong"):
+        add_quiz_card(
+            QuizService(), original, "existing-quiz", **(arguments | {"author_id": 3})
+        )
