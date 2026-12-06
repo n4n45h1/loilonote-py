@@ -13,6 +13,7 @@ from loilonote import (
     ProtocolError,
     RateLimitError,
     Session,
+    SessionExpiredError,
     UnauthorizedError,
     Upload,
 )
@@ -180,6 +181,70 @@ def test_cookie_bootstrap_and_same_origin_cookie_routing():
         assert client.get_ogp_metadata(url="https://example.com") == {
             "title": "Example"
         }
+
+
+@pytest.mark.parametrize(
+    "cookies",
+    [
+        "Cookie: unrelated=secret; connect.sid=unit%2Fcookie",
+        "unrelated=secret; connect.sid=unit%2Fcookie",
+        {"unrelated": "secret", "connect.sid": "unit%2Fcookie"},
+        None,
+    ],
+)
+def test_from_cookies_bootstraps_once_without_forwarding_other_cookies(
+    cookies, monkeypatch
+):
+    monkeypatch.setenv("LOILO_COOKIE", "connect.sid=unit%2Fcookie")
+    requests = []
+
+    def handler(request):
+        requests.append(request.url.path)
+        if request.url.path == "/_/":
+            assert request.url.host == "loilonote.app"
+            assert request.headers["cookie"] == "connect.sid=unit%2Fcookie"
+            return httpx.Response(200, text=bootstrap())
+        assert request.url.host == "n.loilo.tv"
+        assert request.url.params["auth_token"] == TOKEN
+        assert "cookie" not in request.headers
+        if request.url.path == "/api/notes/8":
+            return httpx.Response(200, content=b"note")
+        return httpx.Response(200, json=[])
+
+    with LoiLoNote.from_cookies(
+        cookies, transport=httpx.MockTransport(handler)
+    ) as client:
+        assert client.list_courses() == []
+        assert client.download_note(8) == b"note"
+    assert requests == ["/_/", "/api/courses/v3", "/api/notes/8"]
+
+
+@pytest.mark.parametrize(
+    "cookies, message",
+    [
+        ({"unrelated": "secret"}, "Missing LoiLo cookie: connect.sid"),
+        ("connect.sid=secret; connect.sid=other", "Invalid or duplicate LoiLo cookie"),
+        ({"connect.sid": "secret\r\nX-Extra: 1"}, "Invalid or duplicate LoiLo cookie"),
+        ("connect.sid=secret\nX-Extra: 1", "Expected a single Cookie header"),
+        ("curl example.com -b 'connect.sid=secret'", "Expected a Cookie header"),
+    ],
+)
+def test_from_cookies_rejects_invalid_input_without_echoing_values(cookies, message):
+    with pytest.raises(AuthenticationError, match=message) as error:
+        LoiLoNote.from_cookies(cookies)
+    assert "secret" not in str(error.value)
+
+
+def test_from_cookies_reports_login_redirect_without_following_it():
+    def handler(request):
+        assert request.url.path == "/_/"
+        return httpx.Response(303, headers={"Location": "/login?backTo=%2F"})
+
+    with LoiLoNote.from_cookies(
+        "connect.sid=unit-cookie", transport=httpx.MockTransport(handler)
+    ) as client:
+        with pytest.raises(SessionExpiredError, match="requires a new login"):
+            client.list_courses()
 
 
 def test_cookie_bootstrap_preserves_explicit_auxiliary_endpoints():

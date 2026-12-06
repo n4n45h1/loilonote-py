@@ -18,6 +18,7 @@ from .errors import (
     LoiLoError,
     ProtocolError,
     RateLimitError,
+    SessionExpiredError,
     TransportError,
     UnauthorizedError,
 )
@@ -56,6 +57,7 @@ __all__ = [
     "ProtocolError",
     "RateLimitError",
     "Session",
+    "SessionExpiredError",
     "SharedNotePage",
     "SubmissionPage",
     "TimelinePage",

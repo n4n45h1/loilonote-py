@@ -40,6 +40,24 @@ with LoiLoNote.from_browser("http://127.0.0.1:9222") as loilo:
 
 ## トークン・Cookie、またはロイロの学校 ID でログイン
 
+Google / Microsoft でロイロにログイン済みで、Playwright やリモートデバッグを使わない場合は、本人のロイロ用 `connect.sid` Cookie を渡せます。
+
+1. 普段のブラウザで [ロイロノート](https://loilonote.app/) にログインして授業一覧を開きます。
+2. Chrome の DevTools で **Application → Storage → Cookies → https://loilonote.app** を開き、`connect.sid` の値だけを確認します。Google / Microsoft 側の Cookie は不要です。
+3. 自分の端末内で `LoiLoNote.from_cookies({"connect.sid": value})` に渡します。Cookie ヘッダーの文字列、または引数なしで環境変数 `LOILO_COOKIE`（`connect.sid=値` の形式）も使えます。Cookie はパスワードと同様に扱い、ソースコード、チャット、ログ、シェル履歴には残さないでください。Cookie の一括エクスポートや cURL コマンドの貼り付けは不要です。
+
+```python
+from loilonote import LoiLoNote
+
+# LOILO_COOKIE は自分の端末で安全に設定する。
+with LoiLoNote.from_cookies() as loilo:
+    courses = loilo.list_courses()
+```
+
+最初のコア API 呼び出し時にロイロから API トークンを取得し、メモリ内に保持します。ロイロがログイン画面に戻す場合は `SessionExpiredError` になります。API トークンの期限や自動更新は未確認です。認証が切れたらブラウザで再ログインし、現在の Cookie を渡してクライアントを作り直してください。
+
+API トークンを直接渡す場合や、従来の `Session` を使う場合は以下の形式も使えます。
+
 ```python
 import os
 

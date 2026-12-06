@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from ipaddress import ip_address
 from json import loads
+from re import fullmatch
 from types import MappingProxyType
 from typing import Mapping
 from urllib.parse import unquote, urljoin, urlsplit
@@ -10,7 +11,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 import httpx
 
 from ._transport import CORE, WEB, Transport, first_party_origin
-from .errors import AuthenticationError, ProtocolError
+from .errors import AuthenticationError, ProtocolError, SessionExpiredError
 
 _BOOTSTRAP = WEB + "/_/"
 _SESSION_COOKIE = "connect.sid"
@@ -97,10 +98,56 @@ def _session_from_html(body: str, cookie: str | None) -> Session:
         raise ProtocolError("The LoiLo initial state could not be decoded") from None
 
 
+def _loilo_cookie(cookies: str | Mapping[str, str]) -> str:
+    if isinstance(cookies, str):
+        if "\r" in cookies or "\n" in cookies:
+            raise AuthenticationError("Expected a single Cookie header")
+        name, colon, value = cookies.partition(":")
+        if colon and name.strip().lower() == "cookie":
+            cookies = value
+        values = []
+        for part in cookies.split(";"):
+            if not part.strip():
+                continue
+            name, sep, value = part.strip().partition("=")
+            if not sep or not fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+                raise AuthenticationError("Expected a Cookie header or cookie mapping")
+            if name == _SESSION_COOKIE:
+                values.append(value)
+    else:
+        values = [cookies[_SESSION_COOKIE]] if _SESSION_COOKIE in cookies else []
+    if not values:
+        raise AuthenticationError(f"Missing LoiLo cookie: {_SESSION_COOKIE}")
+    if (
+        len(values) != 1
+        or not isinstance(values[0], str)
+        or not fullmatch(r"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+", values[0])
+    ):
+        raise AuthenticationError(
+            f"Invalid or duplicate LoiLo cookie: {_SESSION_COOKIE}"
+        )
+    return f"{_SESSION_COOKIE}={values[0]}"
+
+
 def session_from_cookie(cookie: str, transport: Transport) -> Session:
     response = transport.send(
         "session bootstrap", "GET", _BOOTSTRAP, headers={"Cookie": cookie}
     )
+    is_login = False
+    if response.is_redirect:
+        try:
+            location = urlsplit(urljoin(_BOOTSTRAP, response.headers["location"]))
+        except (KeyError, ValueError):
+            raise ProtocolError("Invalid LoiLo session bootstrap redirect") from None
+        is_login = (
+            location.scheme == "https"
+            and location.netloc == "loilonote.app"
+            and location.path in {"/login", "/login/"}
+        )
+    if is_login or response.status_code == 401:
+        raise SessionExpiredError(
+            "LoiLo requires a new login; supply a current connect.sid cookie"
+        )
     if response.status_code != 200:
         raise AuthenticationError("The LoiLo session cookie was not accepted")
     return _session_from_html(response.text, cookie)

@@ -2,13 +2,20 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
+from os import getenv
 from typing import Any, Mapping
 
 import httpx
 
 from ._operations import Operation, Operations
 from ._transport import WEB, Transport
-from .auth import Session, login_native, session_from_browser, session_from_cookie
+from .auth import (
+    Session,
+    _loilo_cookie,
+    login_native,
+    session_from_browser,
+    session_from_cookie,
+)
 from .errors import APIError, AuthenticationError, ProtocolError
 from .models import AppToken, Download, NoteHeaders, Upload
 
@@ -42,6 +49,20 @@ class LoiLoNote(Operations):
     ) -> LoiLoNote:
         """Connect to a local Chrome where the user already signed in to LoiLoNote."""
         return cls(session_from_browser(cdp_url, timeout=timeout), timeout=timeout)
+
+    @classmethod
+    def from_cookies(
+        cls,
+        cookies: str | Mapping[str, str] | None = None,
+        *,
+        timeout: float = 15.0,
+        transport: httpx.BaseTransport | None = None,
+    ) -> LoiLoNote:
+        """Use an explicitly supplied LoiLo cookie, or LOILO_COOKIE if omitted."""
+        if cookies is None:
+            cookies = getenv("LOILO_COOKIE", "")
+        session = Session(cookie=_loilo_cookie(cookies))
+        return cls(session, timeout=timeout, transport=transport)
 
     @classmethod
     def from_native_login(

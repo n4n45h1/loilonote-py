@@ -6,6 +6,10 @@ class AuthenticationError(LoiLoError):
     """A session is missing, expired or unusable."""
 
 
+class SessionExpiredError(AuthenticationError):
+    """LoiLo rejected the supplied Web session and requires a new login."""
+
+
 class ProtocolError(LoiLoError):
     """The server response did not match the expected protocol."""
 
