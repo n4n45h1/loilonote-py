@@ -37,6 +37,7 @@ from .models import (
     Upload,
 )
 from .note_archive import add_text_card, edit_card
+from .render import render_card, render_note, render_note_pdf
 
 __all__ = [
     "APIError",
@@ -75,5 +76,8 @@ __all__ = [
     "edit_card",
     "export_note_archive",
     "nest_card",
+    "render_card",
+    "render_note",
+    "render_note_pdf",
     "session_from_browser",
 ]

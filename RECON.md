@@ -87,7 +87,7 @@ Web 7.13.0 の公開バンドル、Chrome DevTools Protocol で観測した HTTP
 | 削除 | Web 内部は `cardDeleted`。カードと子孫を除く | `delete_card` の保存・再取得で確認。Chrome では確認ダイアログまで到達したが、削除はアーカイブに反映されなかった |
 | 別カードに入れる・取り出す | `data.tree_states` の `children`。Web 内部は `treeStateChanged` | `nest_card`。Python で移動・取り出しを保存・再取得。Chrome の操作による入れ子の保存は未確認 |
 | ノート ZIP | `POST /api/notes/{id}/export` に参照素材 ID の配列 | `export_note_archive` で ZIP を取得。通常の `download_note` はノート本体 |
-| カード PDF／画像／動画 | PDF・PNG はブラウザ内の描画処理から Blob を生成して保存。素材の取得とカード全体の出力は別処理 | Chrome で PDF と PNG のダウンロードを確認。動画と PDF／画像の Python 描画は未実装 |
+| カード PDF／画像／動画 | PDF・PNG はブラウザ内の描画処理から Blob を生成して保存。素材の取得とカード全体の出力は別処理 | Chrome で PDF と PNG のダウンロードを確認。Python では `render_card` と `render_note_pdf` でラスター出力。動画出力は未対応 |
 | 素材のダウンロード | `GET /api/assets/{id}`。元の素材であり、手書き等を合成しない | `download_card_asset` で PNG、Thinking Tool PDF、WAV の参照を解決し、元カードと同じバイト列を確認 |
 | ファイル・音楽 | `POST /api/generic_files` → `POST /api/assets`。素材は `content.asset.remote_id`、音声の再生範囲は `in_point` / `out_point` | Chrome で PNG・WAV を追加。`add_asset_card` は既存アセットから画像・PDF・音声カードを作成。BGM の設定と再生は未確認 |
 | シンキングツール | `type: "pdf"`、`content.usage: "thinking_tool"`、`page_size` / `page_index` を持つ | `add_asset_card(kind="thinking_tool")`。Chrome と Python で同じ 2 Circle Venn の表示を確認 |
@@ -151,4 +151,6 @@ loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
 - `add_photo_card` は JPEG／PNG の元データと 2 種類のサムネイルをアップロードします。カメラの起動自体は行いません。
 - `add_card_recording` はテキスト・写真・PDF カードに音声を添付します。PCM WAV はファイルから秒数を読み取り、WebM 音声は `format="webm", duration=秒数` を指定します（WebM の再生は未検証）。既存の録音には `replace=True` が必要です。
 - `add_quiz_card` は本人が所有する既存のクイズの cover を読み取るだけで、クイズ自体は作成・配信・回答しません。クイズを新設する低水準メソッドは `create_quiz(preset="test")` です。クイズの実体は別サービスにあり、カードを削除してもクイズ実体の削除にはなりません。
-- カード PDF は公開バンドルの `exportCardAsPdf` → PDF レンダラー → Blob、PNG は `exportCardAsImage` → Canvas → Blob を通り、どちらも `URL.createObjectURL` とダウンロードリンクで保存されます。既存素材はサーバーから取得する場合がありますが、生成結果を返すカードレンダリング API はこの経路にありません。Python 版には Web のフォント・手書き・子カードなどを合成するレンダラーがないため未対応です。
+- カード PDF は公開バンドルの `exportCardAsPdf` → PDF レンダラー → Blob、PNG は `exportCardAsImage` → Canvas → Blob を通り、どちらも `URL.createObjectURL` とダウンロードリンクで保存されます。既存素材はサーバーから取得する場合がありますが、生成結果を返すカードレンダリング API はこの経路にありません。
+
+Python レンダラーは、Web 版のテキスト描画と同じ 480×360 相当の基準面積で文字サイズを換算し、手書き座標は `gadgets.drawn.canvas` から出力画像に変換します。PDF カードのサムネイルには Web 版と同じ `content.page_index` を使います。Pillow とシステムフォントによる近似であり、Web 版の文字組み、字形、線のアンチエイリアスや UI の部品は再現しません。
