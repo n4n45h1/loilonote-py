@@ -86,7 +86,11 @@ class Notifications:
 
     def receive(self, *, timeout: float | None = None) -> dict[str, Any]:
         try:
-            result = json.loads(self._socket.recv(timeout=timeout))
+            message = self._socket.recv(timeout=timeout)
+        except TimeoutError:
+            raise TransportError("LoiLo notification receive timed out") from None
+        try:
+            result = json.loads(message)
         except ValueError:
             raise ProtocolError("Invalid LoiLo notification JSON") from None
         if not isinstance(result, dict):

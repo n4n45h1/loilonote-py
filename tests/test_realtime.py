@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from loilonote import LoiLoNote, Session
+from loilonote import LoiLoNote, Session, TransportError
 from loilonote import _realtime as realtime
 
 
@@ -73,3 +73,28 @@ def test_notifications_use_subscription_messages(monkeypatch):
         {"type": "subscribe", "channel": "/notes/1"},
         {"type": "unsubscribe", "channel": "/notes/1"},
     ]
+
+
+def test_notification_timeout_can_be_caught_without_leaving_subscription(monkeypatch):
+    replies = iter([None, '{"action":"note_updated"}'])
+
+    class Socket:
+        def recv(self, timeout):
+            assert timeout == 1
+            message = next(replies)
+            if message is None:
+                raise TimeoutError
+            return message
+
+    @contextmanager
+    def websocket(_, service, path, timeout):
+        yield Socket()
+
+    monkeypatch.setattr(realtime, "_websocket", websocket)
+    with (
+        LoiLoNote(Session("unit-token")) as client,
+        client.connect_notifications() as notifications,
+    ):
+        with pytest.raises(TransportError, match="receive timed out"):
+            notifications.receive(timeout=1)
+        assert notifications.receive(timeout=1) == {"action": "note_updated"}
