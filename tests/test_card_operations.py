@@ -1,5 +1,6 @@
 import io
 import json
+import struct
 import wave
 import zipfile
 from urllib.parse import parse_qs
@@ -218,6 +219,125 @@ def test_photo_and_recording_uploads_use_assets_and_preserve_other_references():
         {"index": 0, "medium": "file-2", "small": "file-3"}
     ]
     assert json.loads(assets[1]["metadata"]) == [{"duration": 1}]
+
+
+def test_photo_applies_exif_orientation_without_changing_original():
+    original = io.BytesIO()
+    image = Image.new("RGB", (80, 40), "red")
+    image.paste("blue", (0, 0, 40, 40))
+    exif = image.getexif()
+    exif[274] = 6
+    image.save(original, format="JPEG", exif=exif)
+    uploaded = []
+
+    def handler(request):
+        if request.url.path == "/api/generic_files":
+            uploaded.append(request.content)
+            return httpx.Response(200, json={"id": f"file-{len(uploaded)}"})
+        assert request.url.path == "/api/assets"
+        return httpx.Response(200, json={"result": "asset"})
+
+    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+        payload, _, _ = add_photo_card(
+            client,
+            _archive(extension=b"preserved"),
+            original.getvalue(),
+            author_id=2,
+            author_name="Test",
+            device_id="device",
+            position=(0, 0),
+        )
+    card = _data(payload)["frames"][-1]
+    assert card["content"]["size"] == {"width": 40, "height": 80}
+    assert card["metadata"]["layout_size"] == {"width": 60, "height": 120}
+    assert uploaded[0] == original.getvalue()
+    for thumbnail in uploaded[1:]:
+        with Image.open(io.BytesIO(thumbnail)) as preview:
+            assert preview.size == (40, 80)
+            assert preview.getpixel((20, 20))[2] > 240
+            assert preview.getpixel((20, 60))[0] > 240
+
+
+def test_photo_ignores_invalid_exif_when_pixels_are_readable():
+    original = io.BytesIO()
+    Image.new("RGB", (80, 40), "blue").save(
+        original, format="PNG", exif=b"Exif\0\0BROKEN!!"
+    )
+    uploaded = []
+
+    def handler(request):
+        if request.url.path == "/api/generic_files":
+            uploaded.append(request.content)
+            return httpx.Response(200, json={"id": f"file-{len(uploaded)}"})
+        assert request.url.path == "/api/assets"
+        return httpx.Response(200, json={"result": "asset"})
+
+    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+        payload, _, _ = add_photo_card(
+            client,
+            _archive(extension=b"preserved"),
+            original.getvalue(),
+            author_id=2,
+            author_name="Test",
+            device_id="device",
+            position=(0, 0),
+        )
+    assert _data(payload)["frames"][-1]["content"]["size"] == {
+        "width": 80,
+        "height": 40,
+    }
+    assert uploaded[0] == original.getvalue()
+    assert len(uploaded) == 3
+    for thumbnail in uploaded[1:]:
+        with Image.open(io.BytesIO(thumbnail)) as preview:
+            assert preview.size == (80, 40)
+            assert preview.getpixel((0, 0)) == (0, 0, 255, 255)
+            assert "exif" not in preview.info
+
+
+def test_recording_supports_extensible_24_bit_pcm_without_reencoding():
+    pcm = bytes.fromhex("0100000000001000800000aa00389b71")
+    fmt = struct.pack("<HHIIHHHHI", 0xFFFE, 2, 8000, 48000, 6, 24, 22, 24, 3)
+    samples = bytes(24000)
+    chunks = (
+        b"JUNK\x01\x00\x00\x00x\x00"
+        + b"fmt "
+        + struct.pack("<I", len(fmt) + len(pcm))
+        + fmt
+        + pcm
+        + b"data"
+        + struct.pack("<I", len(samples))
+        + samples
+    )
+    wav = b"RIFF" + struct.pack("<I", len(chunks) + 4) + b"WAVE" + chunks
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.path == "/api/generic_files":
+            assert request.content == wav
+            return httpx.Response(200, json={"id": "file"})
+        assert request.url.path == "/api/assets"
+        assert json.loads(json.loads(request.content)["metadata"]) == [
+            {"duration": 0.5}
+        ]
+        return httpx.Response(200, json={"result": "recording"})
+
+    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+        original = _archive(extension=b"preserved")
+        payload, _, assets = add_card_recording(client, original, "a", wav, **UPDATER)
+        assert assets == ["music", "recording"]
+        assert _data(payload)["frames"][0]["gadgets"]["naration"]["asset"] == {
+            "remote_id": "recording",
+            "extension": ".wav",
+        }
+        with pytest.raises(ValueError, match="PCM WAV"):
+            add_card_recording(
+                client, original, "a", wav.replace(pcm, b"\x03" + pcm[1:]), **UPDATER
+            )
+        with pytest.raises(ValueError, match="Truncated WAV"):
+            add_card_recording(client, original, "a", wav[:-1], **UPDATER)
+    assert len(requests) == 2
 
 
 @pytest.mark.parametrize("preset", ["test", "survey"])
