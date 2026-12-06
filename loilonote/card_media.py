@@ -45,7 +45,14 @@ def add_photo_card(
                 if source.format == "JPEG"
                 else (".png", "image/png")
             )
-            preview = ImageOps.exif_transpose(source).convert("RGBA")
+            source.load()
+            try:
+                oriented = ImageOps.exif_transpose(source)
+            except (OSError, SyntaxError, ValueError, struct.error):
+                oriented = source
+            preview = oriented.convert("RGBA")
+            if oriented is source:
+                preview.info.pop("exif", None)
             size = preview.size
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         raise ValueError("Expected a readable PNG or JPEG") from None

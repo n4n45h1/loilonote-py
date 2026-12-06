@@ -258,6 +258,43 @@ def test_photo_applies_exif_orientation_without_changing_original():
             assert preview.getpixel((20, 60))[0] > 240
 
 
+def test_photo_ignores_invalid_exif_when_pixels_are_readable():
+    original = io.BytesIO()
+    Image.new("RGB", (80, 40), "blue").save(
+        original, format="PNG", exif=b"Exif\0\0BROKEN!!"
+    )
+    uploaded = []
+
+    def handler(request):
+        if request.url.path == "/api/generic_files":
+            uploaded.append(request.content)
+            return httpx.Response(200, json={"id": f"file-{len(uploaded)}"})
+        assert request.url.path == "/api/assets"
+        return httpx.Response(200, json={"result": "asset"})
+
+    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+        payload, _, _ = add_photo_card(
+            client,
+            _archive(extension=b"preserved"),
+            original.getvalue(),
+            author_id=2,
+            author_name="Test",
+            device_id="device",
+            position=(0, 0),
+        )
+    assert _data(payload)["frames"][-1]["content"]["size"] == {
+        "width": 80,
+        "height": 40,
+    }
+    assert uploaded[0] == original.getvalue()
+    assert len(uploaded) == 3
+    for thumbnail in uploaded[1:]:
+        with Image.open(io.BytesIO(thumbnail)) as preview:
+            assert preview.size == (80, 40)
+            assert preview.getpixel((0, 0)) == (0, 0, 255, 255)
+            assert "exif" not in preview.info
+
+
 def test_recording_supports_extensible_24_bit_pcm_without_reencoding():
     pcm = bytes.fromhex("0100000000001000800000aa00389b71")
     fmt = struct.pack("<HHIIHHHHI", 0xFFFE, 2, 8000, 48000, 6, 24, 22, 24, 3)
