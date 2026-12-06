@@ -1,0 +1,236 @@
+from base64 import b64decode
+from dataclasses import dataclass, field
+from html.parser import HTMLParser
+from ipaddress import ip_address
+from json import loads
+from types import MappingProxyType
+from typing import Mapping
+from urllib.parse import unquote, urljoin, urlsplit
+
+import httpx
+
+from ._transport import CORE, WEB, Transport, first_party_origin
+from .errors import AuthenticationError, ProtocolError
+
+_BOOTSTRAP = WEB + "/_/"
+_SESSION_COOKIE = "connect.sid"
+
+
+@dataclass(frozen=True, slots=True, repr=False)
+class Session:
+    """An in-memory LoiLo session. Pass a Cookie header or an API token."""
+
+    auth_token: str | None = None
+    cookie: str | None = None
+    api_origin: str = CORE
+    app_endpoints: Mapping[str, str] = field(default_factory=dict)
+    locale: str = "ja-JP"
+
+    def __post_init__(self) -> None:
+        if not (self.auth_token or self.cookie):
+            raise AuthenticationError(
+                "A LoiLo auth token or session cookie is required"
+            )
+        object.__setattr__(self, "api_origin", first_party_origin(self.api_origin))
+        endpoints = {
+            key: first_party_origin(value) for key, value in self.app_endpoints.items()
+        }
+        object.__setattr__(self, "app_endpoints", MappingProxyType(endpoints))
+
+
+class _Page(HTMLParser):
+    def __init__(self, body: str) -> None:
+        super().__init__()
+        self.initial_state: str | None = None
+        self._in_login = False
+        self.form: dict[str, str] = {}
+        self.feed(body)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        data = dict(attrs)
+        if data.get("id") == "initial-state":
+            self.initial_state = data.get("data-json")
+        if tag == "form":
+            self._in_login = (
+                data.get("action") == "/login/auth"
+                and (data.get("method") or "").lower() == "post"
+            )
+        if (
+            tag == "input"
+            and self._in_login
+            and data.get("name") in {"_csrf", "back_to"}
+        ):
+            self.form[data["name"] or ""] = data.get("value") or ""
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "form":
+            self._in_login = False
+
+
+def _session_from_html(body: str, cookie: str | None) -> Session:
+    encoded = _Page(body).initial_state
+    if not encoded:
+        raise AuthenticationError("No signed-in LoiLo page was returned")
+    try:
+        state = loads(
+            unquote(b64decode(encoded, validate=True).decode("ascii"), errors="strict")
+        )
+        token = state["authToken"]
+        if not isinstance(token, str) or not token:
+            raise ValueError
+        api_origin = state.get("lnsEndpoint") or WEB
+        endpoints = {}
+        for app in state.get("userInfo", {}).get("app_endpoints", []):
+            value = app.get("endpoint")
+            if not app.get("app_id") or not value:
+                continue
+            try:
+                endpoints[app["app_id"]] = first_party_origin(
+                    value if "://" in value else "https://" + value
+                )
+            except ValueError:
+                continue
+        return Session(
+            token, cookie, api_origin, endpoints, state.get("locale") or "ja-JP"
+        )
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ProtocolError("The LoiLo initial state could not be decoded") from None
+
+
+def session_from_cookie(cookie: str, transport: Transport) -> Session:
+    response = transport.send(
+        "session bootstrap", "GET", _BOOTSTRAP, headers={"Cookie": cookie}
+    )
+    if response.status_code != 200:
+        raise AuthenticationError("The LoiLo session cookie was not accepted")
+    return _session_from_html(response.text, cookie)
+
+
+def _cookie_header(cookies: httpx.Cookies) -> str | None:
+    request = httpx.Request("GET", _BOOTSTRAP)
+    cookies.set_cookie_header(request)
+    value = request.headers.get("cookie", "")
+    return next(
+        (
+            item
+            for part in value.split(";")
+            if (item := part.strip()).startswith(_SESSION_COOKIE + "=")
+        ),
+        None,
+    )
+
+
+def login_native(
+    school_id: str, user_id: str, password: str, transport: Transport
+) -> Session:
+    """Use only the native LoiLo school-ID form, not an SSO provider."""
+    cookies = httpx.Cookies()
+    page = transport.send("native login form", "GET", WEB + "/login/lns?backTo=%2F")
+    if page.status_code != 200:
+        raise AuthenticationError("The native LoiLo login form is unavailable")
+    cookies.extract_cookies(page)
+    fields = _Page(page.text).form
+    cookie = _cookie_header(cookies)
+    if not cookie or not fields.get("_csrf"):
+        raise ProtocolError("Native LoiLo login form or cookie is missing")
+    signed_in = transport.send(
+        "native login",
+        "POST",
+        WEB + "/login/auth",
+        data={
+            **fields,
+            "school_code": school_id,
+            "user": user_id,
+            "password": password,
+        },
+        headers={
+            "Cookie": cookie,
+            "Origin": WEB,
+            "Referer": WEB + "/login/lns?backTo=%2F",
+        },
+    )
+    cookies.extract_cookies(signed_in)
+    cookie = _cookie_header(cookies)
+    if not cookie:
+        raise AuthenticationError("Native LoiLo login did not establish a session")
+    if signed_in.status_code == 200:
+        return _session_from_html(signed_in.text, cookie)
+    if signed_in.status_code in {302, 303}:
+        location = urlsplit(urljoin(WEB + "/", signed_in.headers.get("location", "")))
+        if (
+            location.scheme == "https"
+            and location.netloc == "loilonote.app"
+            and location.path in {"/", "/_/"}
+        ):
+            return session_from_cookie(cookie, transport)
+    raise AuthenticationError("Native LoiLo login was not accepted")
+
+
+def _local_cdp(url: str) -> bool:
+    try:
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        if (
+            parsed.scheme not in {"http", "ws"}
+            or parsed.username is not None
+            or parsed.password is not None
+        ):
+            return False
+        return host == "localhost" or ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def session_from_browser(
+    cdp_url: str = "http://localhost:9222", *, timeout: float = 15.0
+) -> Session:
+    """Use an explicitly selected local Chrome with one already signed-in LoiLo context."""
+    if not _local_cdp(cdp_url):
+        raise ValueError("The Chrome DevTools endpoint must be local")
+    try:
+        from playwright.sync_api import Error, sync_playwright
+    except ImportError:
+        raise ImportError(
+            "Install loilonote-py[browser] for Chrome session access"
+        ) from None
+
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.connect_over_cdp(
+                cdp_url, timeout=timeout * 1000
+            )
+            contexts = [
+                context
+                for context in browser.contexts
+                if any(page.url.startswith(_BOOTSTRAP) for page in context.pages)
+            ]
+            if len(contexts) != 1:
+                raise AuthenticationError(
+                    "Open LoiLoNote in exactly one Chrome browser context"
+                )
+            context = contexts[0]
+            response = context.request.get(
+                _BOOTSTRAP, max_redirects=0, timeout=timeout * 1000
+            )
+            try:
+                if response.status != 200:
+                    raise AuthenticationError(
+                        "Sign in to LoiLoNote in Chrome before connecting"
+                    )
+                sid = next(
+                    (
+                        item["value"]
+                        for item in context.cookies([_BOOTSTRAP])
+                        if item["name"] == _SESSION_COOKIE
+                    ),
+                    None,
+                )
+                return _session_from_html(
+                    response.text(), f"{_SESSION_COOKIE}={sid}" if sid else None
+                )
+            finally:
+                response.dispose()
+    except Error:
+        raise AuthenticationError(
+            "Could not read the signed-in LoiLo page from local Chrome"
+        ) from None
