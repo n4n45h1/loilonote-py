@@ -172,7 +172,9 @@ def _pack_note(entries, body, header, old_version, asset_ids, updater_id, device
 def _asset_ids(data):
     for frame in data["frames"]:
         content, gadgets = frame["content"], frame["gadgets"]
-        sources = [gadgets.get(key) for key in ("drawn", "annotations", "naration")]
+        sources = [
+            gadgets.get(key) for key in ("drawn", "annotations", "naration", "bgm")
+        ]
         if frame["type"] in {"pdf", "picture", "video", "audio", "web", "map"}:
             sources.append(content)
         if frame["type"] == "picture":

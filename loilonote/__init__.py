@@ -1,4 +1,14 @@
 from .auth import Session, session_from_browser
+from .card_operations import (
+    add_asset_card,
+    connect_cards,
+    delete_card,
+    disconnect_cards,
+    download_card_asset,
+    duplicate_card,
+    export_note_archive,
+    nest_card,
+)
 from .client import LoiLoNote
 from .errors import (
     APIError,
@@ -50,8 +60,16 @@ __all__ = [
     "TransportError",
     "UnauthorizedError",
     "Upload",
+    "add_asset_card",
     "add_stroke",
     "add_text_card",
+    "connect_cards",
+    "delete_card",
+    "disconnect_cards",
+    "download_card_asset",
+    "duplicate_card",
     "edit_card",
+    "export_note_archive",
+    "nest_card",
     "session_from_browser",
 ]

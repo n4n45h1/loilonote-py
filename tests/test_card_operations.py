@@ -1,0 +1,153 @@
+import io
+import json
+import zipfile
+from urllib.parse import parse_qs
+
+import httpx
+import pytest
+
+from loilonote import (
+    LoiLoNote,
+    ProtocolError,
+    Session,
+    add_asset_card,
+    connect_cards,
+    delete_card,
+    disconnect_cards,
+    download_card_asset,
+    duplicate_card,
+    export_note_archive,
+    nest_card,
+)
+
+UPDATER = {"updater_id": 2, "device_id": "test-device"}
+
+
+def _archive(*, first_type="title", **extras):
+    data = {
+        "frames": [
+            {
+                "id": name,
+                "type": first_type if name == "a" else "title",
+                "metadata": {
+                    "position": {"left": index * 100, "top": 0},
+                    "layout_size": {"width": 160, "height": 120},
+                },
+                "content": {},
+                "gadgets": {"bgm": {"asset": {"remote_id": "music"}}}
+                if name == "a"
+                else {},
+            }
+            for index, name in enumerate("abc")
+        ],
+        "tree_states": [{"id": name, "children": []} for name in "abc"],
+        "connections": [],
+        "pinned_items": [{"id": "a"}, {"id": "b"}],
+    }
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as z:
+        z.writestr("version", "1")
+        z.writestr("header", '{"format":"note","format_version":"3.15.0.0"}')
+        z.writestr(
+            "body", json.dumps({"format": "note", "version": "3.15.0.0", "data": data})
+        )
+        for name, contents in extras.items():
+            z.writestr(name, contents)
+    return out.getvalue()
+
+
+def _data(upload):
+    with zipfile.ZipFile(io.BytesIO(upload.content)) as z:
+        assert z.read("extension") == b"preserved"
+        return json.loads(z.read("body"))["data"]
+
+
+def test_connect_disconnect_and_reject_cycle_or_clobber():
+    original = _archive(extension=b"preserved")
+    linked, version, assets = connect_cards(original, "a", "b", **UPDATER)
+    assert (version, assets) == (2, ["music"])
+    assert _data(linked)["connections"] == [
+        {"from": "a", "to": "b", "as_different_group": False}
+    ]
+    with pytest.raises(ValueError, match="cycle"):
+        connect_cards(linked.content, "b", "a", **UPDATER)
+    with pytest.raises(ValueError, match="occupied"):
+        connect_cards(linked.content, "a", "c", **UPDATER)
+    with pytest.raises(ValueError, match="Disconnect"):
+        nest_card(linked.content, "a", "c", **UPDATER)
+    cut, _, _ = disconnect_cards(linked.content, "a", "b", **UPDATER)
+    assert _data(cut)["connections"] == []
+
+
+def test_nested_copy_and_delete_preserve_original_graph_and_assets():
+    original = _archive(extension=b"preserved")
+    nested, _, _ = nest_card(
+        original, "b", "a", position=(40, 20), scale=0.5, **UPDATER
+    )
+    with pytest.raises(ValueError, match="subtree"):
+        nest_card(nested.content, "a", "b", **UPDATER)
+    copied, _, assets = duplicate_card(
+        nested.content, "a", position=(220, 50), **UPDATER
+    )
+    assert assets == ["music"]
+    d = _data(copied)
+    assert d["tree_states"][:2] == _data(nested)["tree_states"]
+    new_root = d["tree_states"][2]
+    (child,) = new_root["children"]
+    assert not {new_root["id"], child["id"]} & set("abc")
+    frames = {f["id"]: f for f in d["frames"]}
+    assert frames[child["id"]]["metadata"] == {
+        "position": {"left": 260, "top": 70},
+        "layout_size": {"width": 80, "height": 60},
+    }
+    deleted, _, assets = delete_card(copied.content, "a", **UPDATER)
+    assert assets == ["music"]
+    assert {f["id"] for f in _data(deleted)["frames"]} == {
+        "c",
+        new_root["id"],
+        child["id"],
+    }
+    assert _data(deleted)["pinned_items"] == []
+
+
+def test_add_asset_card_download_and_export():
+    base = _archive(extension=b"preserved")
+    payload, _, assets = add_asset_card(
+        base,
+        "file-id",
+        kind="thinking_tool",
+        extension=".pdf",
+        author_id=2,
+        author_name="Test",
+        device_id="test-device",
+        position=(0, 300),
+        size=(1440, 1080),
+    )
+    added = _data(payload)["frames"][-1]
+    assert added["type"] == "pdf" and added["content"]["usage"] == "thinking_tool"
+    assert added["content"]["page_size"] == {"width": 1440, "height": 1080}
+    assert assets == ["file-id", "music"]
+
+    def handler(request):
+        if request.url.path == "/api/assets/file-id":
+            return httpx.Response(200, content=b"%PDF-")
+        if request.url.path == "/api/notes/4":
+            return httpx.Response(200, content=payload.content)
+        assert request.url.path == "/api/notes/4/export" and request.method == "POST"
+        assert json.loads(parse_qs(request.content.decode())["assets"][0]) == assets
+        return httpx.Response(200, content=b"export")
+
+    with LoiLoNote(Session("unit"), transport=httpx.MockTransport(handler)) as client:
+        assert download_card_asset(client, payload.content, added["id"]) == b"%PDF-"
+        assert export_note_archive(client, 4) == b"export"
+
+
+def test_card_tree_operations_reject_shared_archives():
+    with pytest.raises(ProtocolError):
+        delete_card(_archive(share_metadata=b"{}"), "a", **UPDATER)
+
+
+@pytest.mark.parametrize("kind", ["quiz", "attendance"])
+def test_duplicate_does_not_reuse_external_records(kind):
+    with pytest.raises(ValueError, match="quiz or attendance"):
+        duplicate_card(_archive(first_type=kind), "a", position=(0, 0), **UPDATER)
