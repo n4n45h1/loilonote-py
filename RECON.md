@@ -154,3 +154,9 @@ loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
 - カード PDF は公開バンドルの `exportCardAsPdf` → PDF レンダラー → Blob、PNG は `exportCardAsImage` → Canvas → Blob を通り、どちらも `URL.createObjectURL` とダウンロードリンクで保存されます。既存素材はサーバーから取得する場合がありますが、生成結果を返すカードレンダリング API はこの経路にありません。
 
 Python レンダラーは、Web 版のテキスト描画と同じ 480×360 相当の基準面積で文字サイズを換算し、手書き座標は `gadgets.drawn.canvas` から出力画像に変換します。PDF カードのサムネイルには Web 版と同じ `content.page_index` を使います。Pillow とシステムフォントによる近似であり、Web 版の文字組み、字形、線のアンチエイリアスや UI の部品は再現しません。
+
+## 読み取り API の再検証
+
+- 公開 Web バンドルの `getCoursesAttributes` は `GET /api/courses/attributes?ids=…` を定義していますが、調べた画面ではこのメソッドの通信は発生しませんでした。実サービスでは、アクセス可能な授業 ID の JSON 配列を 1 つの `ids` 値として渡すと 200（`status` に2件、`invalid_ids` は空）、スカラーとカンマ区切りは 400。ラッパーはリスト・タプルを JSON 化し、従来の JSON 文字列もそのまま受け付けます。
+- Web のノート一覧が使うサムネイルレベルは `small` と `medium`。素材のページ別メタデータのインデックスは 0 始まりです。ルート変更は不要でした。
+- 資料箱の資料とタイムラインの資料は、同じ ID の型でも応答が異なりました。試した資料箱の資料はパスが 200、本体が 400、試したタイムラインの資料は本体とサムネイルが 200、パスが 400。Web バンドルにも同じパスがあるため、これらのエラーをラッパーで変換していません。検証したメソッドと未確認条件は [README](README.md#実アカウント検証) を参照してください。

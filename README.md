@@ -57,7 +57,7 @@ with LoiLoNote(
 
 Cookie のみの場合はロイロの初期状態から API トークンを取得します。トークンのみでは Web 同一オリジンの一部 API に必要な Cookie や、補助サービスの接続先がありません。補助接続先を明示する場合は `Session(app_endpoints=...)`、またはログイン済み Chrome を使ってください。401 の場合はブラウザで再認証して新しいクライアントを作ってください。
 
-SSO ではないロイロ専用の学校 ID を使う場合は `LoiLoNote.from_native_login(school_id, user_id, password)` も利用できます。ネイティブログインはモックで検証済み、実アカウントでは未検証です。
+SSO ではないロイロ専用の学校 ID を使う場合は `LoiLoNote.from_native_login(school_id, user_id, password)` も利用できます。実サービスではダミー情報が `AuthenticationError` になることを確認しました。有効な学校 ID でのログイン成功はモックのみです。
 
 ## 対応機能
 
@@ -112,8 +112,11 @@ Google ログイン済み Chrome と生徒アカウント1件で確認した結�
 | 通知・その他 | `list_timeline`、`get_timeline_unread_count`、`list_mobile_pushes`、`get_share_work_config`、`get_ogp_metadata`（公開 LoiLo URL）、`get_screen_sharing_state`（配信なしの 404 を `None` として返す。配信中はモックのみ）。画面共有は開始していません。 |
 | 検索・リアルタイム | `authenticate_app`（検索・通知）、`search_notes`、`search_materials`（WebSocket で応答を受信）、`connect_notifications`（接続し、自分のテストノートへの購読を送信。イベント受信は未確認）。 |
 | 書き込み | `create_note`、`rename_note`、`upload_note`、`delete_note`。自主学習ノートだけを作成・改名・更新（バージョン2を確認）。作成した2件は通常削除して一覧から消え、本人のごみ箱に移ったことを確認。完全削除は確認していません。 |
-| 200 未確認 | `get_courses_attributes` は試した `ids` で 400（受理される形式は不明）。`list_user_groups`、`get_user_group_code`、`list_subject_courses`、`list_send_reservations`、`list_trashed_shared_notes` と共有資料箱のごみ箱2種は 403。`get_note_thumbnail`、`get_asset_page_metadata` は選んだ対象・引数で 404。 |
-| 対象なし・未実行 | `get_user_group_by_code` はコード未取得、`get_screen_sharing_readiness` は配信なし。`get_note_group`、`list_note_group_notes`、共有ノートのメンバー・サムネイル・履歴・スナップショット・コマンドログ、資料の本体・パス・レイヤー・各スナップショットやサムネイル、小テスト・出席の表紙は検証対象となるデータを確認できず未実行。`connect_share` は他人に影響しない共同編集ルームがなく未実行。ネイティブログインも未実行。 |
+| 追加確認：授業・素材 | `get_courses_attributes(ids=[course_id, another_course_id])` は成功。単一のスカラーやカンマ区切りではなく、JSON 配列を送ります。`get_note_thumbnail` は本人の自主学習ノートで `small` と `medium`、`get_asset_page_metadata` は写真・PDF・音声のページ `0`、`get_quiz_cover` は本人のテストで成功。 |
+| 追加確認：共有ノート | `list_note_members`、`get_shared_note_thumbnail`、`download_note_snapshot`（`protocol_version="0.4.0"`）、`list_share_note_commands` は成功。`list_note_snapshot_history`、`list_note_command_logs`、`download_note_command_logs` は 403。別サービスのコマンド取得とコア API のログ取得は別です。 |
+| 追加確認：資料 | 資料箱の資料で `get_document_path`、タイムラインの資料で `download_document` と `get_document_thumbnail` が成功。試した対象では `download_document_latest_edit` と `list_share_document_commands` は 403、`get_document_layer`（両レイヤー）と `get_document_annotation_thumbnail` は 404。 |
+| 生徒セッションで拒否 | `list_user_groups`、`get_user_group_code`、`list_subject_courses`、`list_send_reservations`、`list_trashed_shared_notes`、授業資料箱の `list_trashed_material_folders` と `list_trashed_documents` は 403。Web 版でも予約送信画面と授業資料箱のごみ箱取得が 403。 |
+| 対象なし・未実行 | `get_user_group_by_code` はコードなし、`get_screen_sharing_readiness` は配信なし、`get_note_group` と `list_note_group_notes` は対象グループなし。ID 指定のノート／資料スナップショット・関連サムネイルは対象 ID を確認できず、`get_attendance_cover` は出席カードなし、`connect_share` は本人専用の共有ルームが確認できず未実行。 |
 | 今回の対象外 | 提出関連 API（`list_submissions` の読み取りのみ今回より前に確認）、送信、共有設定変更、画面共有、授業参加、アカウント変更、上記以外の書き込み。 |
 
 ## 開発と疎通確認

@@ -20,6 +20,18 @@ from loilonote import (
 TOKEN = "unit-token"
 
 
+@pytest.mark.parametrize("ids", [[42, 43], (42, 43), "[42,43]"])
+def test_get_courses_attributes_sends_one_json_array_query_parameter(ids):
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.path == "/api/courses/attributes"
+        assert request.url.params.get_list("ids") == ["[42,43]"]
+        return httpx.Response(200, json={"courses": [], "extra": True})
+
+    with LoiLoNote(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
+        assert client.get_courses_attributes(ids=ids)["extra"]
+
+
 def test_screen_sharing_state_distinguishes_inactive_from_errors():
     def handler(request):
         assert request.method == "GET"
