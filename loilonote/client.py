@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from typing import Any, Mapping
 
@@ -74,7 +75,14 @@ class LoiLoNote(Operations):
     def _active_session(self) -> Session:
         if not self._session.auth_token:
             assert self._session.cookie
-            self._session = session_from_cookie(self._session.cookie, self._transport)
+            bootstrapped = session_from_cookie(self._session.cookie, self._transport)
+            self._session = replace(
+                bootstrapped,
+                app_endpoints={
+                    **bootstrapped.app_endpoints,
+                    **self._session.app_endpoints,
+                },
+            )
         return self._session
 
     def _app_origin(self, app_id: str) -> str:

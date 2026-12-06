@@ -147,6 +147,36 @@ def test_cookie_bootstrap_and_same_origin_cookie_routing():
         }
 
 
+def test_cookie_bootstrap_preserves_explicit_auxiliary_endpoints():
+    def handler(request):
+        if request.url.path == "/_/":
+            return httpx.Response(200, text=bootstrap())
+        if request.url.path == "/api/apps/authenticate":
+            assert parse_qs(request.content.decode()) == {
+                "app_id": ["loilonote-attendance"],
+                "auth_token": [TOKEN],
+            }
+            return httpx.Response(
+                200,
+                json={
+                    "app_token": "unit-app-token",
+                    "expired_at": "2999-01-01T00:00:00Z",
+                },
+            )
+        assert request.url.host == "attendance.loilonote.app"
+        assert request.url.path == "/api/attendance/9/cover"
+        assert request.headers["x-loilo-app-token"] == "unit-app-token"
+        return httpx.Response(200, json={"title": "Example"})
+
+    session = Session(
+        cookie="connect.sid=unit-cookie",
+        app_endpoints={"loilonote-attendance": "https://attendance.loilonote.app"},
+    )
+    with LoiLoNote(session, transport=httpx.MockTransport(handler)) as client:
+        assert client.get_attendance_cover(9) == {"title": "Example"}
+        assert client.app_endpoints["loilonote-quiz"] == "https://quiz.loilonote.app"
+
+
 def test_native_login_round_trip_uses_csrf_and_rotated_cookie():
     def handler(request):
         if request.url.path == "/login/lns":
