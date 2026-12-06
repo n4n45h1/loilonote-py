@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from loilonote import (
+    APIError,
     AuthenticationError,
     ForbiddenError,
     LoiLoNote,
@@ -17,6 +18,28 @@ from loilonote import (
 )
 
 TOKEN = "unit-token"
+
+
+def test_screen_sharing_state_distinguishes_inactive_from_errors():
+    def handler(request):
+        assert request.method == "GET"
+        assert request.url.params["auth_token"] == TOKEN
+        if request.url.path == "/api/courses/1/screen_sharing":
+            return httpx.Response(404)
+        if request.url.path == "/api/courses/2/screen_sharing":
+            return httpx.Response(200, json={"type": "start"})
+        if request.url.path == "/api/courses/3/screen_sharing":
+            return httpx.Response(403)
+        assert request.url.path == "/api/courses/1/screen_sharing/missing/ready"
+        return httpx.Response(404)
+
+    with LoiLoNote(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
+        assert client.get_screen_sharing_state(1) is None
+        assert client.get_screen_sharing_state(2) == {"type": "start"}
+        with pytest.raises(ForbiddenError):
+            client.get_screen_sharing_state(3)
+        with pytest.raises(APIError, match="404"):
+            client.get_screen_sharing_readiness(1, "missing")
 
 
 def bootstrap(token=TOKEN):

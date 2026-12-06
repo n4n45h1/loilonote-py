@@ -666,7 +666,9 @@ class Operations:
     )
     delete_submission = op("DELETE", "/courses/{course_id}/submissions/{submission_id}")
 
-    get_screen_sharing_state = op("GET", "/courses/{course_id}/screen_sharing")
+    get_screen_sharing_state = op(
+        "GET", "/courses/{course_id}/screen_sharing", response="optional_json"
+    )
     get_screen_sharing_readiness = op(
         "GET", "/courses/{course_id}/screen_sharing/{session_id}/ready"
     )
