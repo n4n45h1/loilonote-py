@@ -53,7 +53,7 @@ class LoiLoNote(Operations):
     @classmethod
     def from_cookies(
         cls,
-        cookies: str | Mapping[str, str] | None = None,
+        cookies: str | Mapping[str, str] | list[dict[str, object]] | None = None,
         *,
         timeout: float = 15.0,
         transport: httpx.BaseTransport | None = None,
