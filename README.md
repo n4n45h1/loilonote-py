@@ -12,7 +12,7 @@ python -m pip install '.[browser]'
 python -m pip install '.[realtime]'
 ```
 
-## Google または Microsoft でログインする学校
+## Google または Microsoft でログインする
 
 1. Chrome をローカルの DevTools ポート付きで起動します。ポートを外部に公開しないでください。既にポート付きで起動している場合は、その Chrome を使います。
 2. Chrome で [ロイロノート](https://loilonote.app/) を開き、自分で Google/Microsoft にサインインし、授業一覧を開きます。Google/Microsoft のパスワードをこのライブラリへ渡す必要はありません。
