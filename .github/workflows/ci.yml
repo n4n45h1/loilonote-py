@@ -70,6 +70,11 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m build
       - run: python -m twine check --strict dist/*
+      - name: Verify that the release tag matches the wheel version
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python scripts/check_release_version.py "$TAG" dist/*.whl
       - uses: actions/upload-artifact@v4
         with:
           name: distributions

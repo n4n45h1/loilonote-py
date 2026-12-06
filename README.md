@@ -22,6 +22,7 @@ python -m pip install -r requirements-dev.txt
 Playwright とリアルタイム通信用の依存関係は、対応する機能を使わなければ不要です。
 
 `v*` タグを push すると、チェック通過後に GitHub Release にソース配布物と wheel が添付されます。
+タグは wheel のバージョンと一致させてください（例: バージョン `0.1.0` なら `v0.1.0`）。一致しない場合は Release を作成しません。
 PyPI への公開は行いません。
 
 ## Google または Microsoft でログインする
