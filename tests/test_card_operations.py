@@ -220,7 +220,8 @@ def test_photo_and_recording_uploads_use_assets_and_preserve_other_references():
     assert json.loads(assets[1]["metadata"]) == [{"duration": 1}]
 
 
-def test_quiz_card_references_owned_cover_without_creating_new_quiz():
+@pytest.mark.parametrize("preset", ["test", "survey"])
+def test_quiz_card_references_owned_cover_without_creating_new_quiz(preset):
     class QuizService:
         def get_quiz_cover(self, quiz_id):
             assert quiz_id == "existing-quiz"
@@ -231,7 +232,7 @@ def test_quiz_card_references_owned_cover_without_creating_new_quiz():
         "author_name": "Test",
         "device_id": "device",
         "position": (0, 0),
-        "preset": "test",
+        "preset": preset,
     }
     original = _archive(extension=b"preserved")
     payload, version, assets = add_quiz_card(
@@ -241,6 +242,7 @@ def test_quiz_card_references_owned_cover_without_creating_new_quiz():
     card = _data(payload)["frames"][-1]
     assert card["type"] == "quiz"
     assert card["content"]["quiz_id"] == "existing-quiz"
+    assert card["content"]["preset"] == preset
     assert card["content"]["title"] == "Example"
     assert card["content"]["question_count"] == 3
     assert _data(payload)["tree_states"][-1]["id"] == card["id"]

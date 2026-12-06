@@ -136,7 +136,7 @@ def add_quiz_card(
     archive: bytes,
     quiz_id: str,
     *,
-    preset: Literal["test", "questionnaire"],
+    preset: Literal["test", "survey"],
     author_id: int,
     author_name: str,
     device_id: str,
@@ -145,7 +145,7 @@ def add_quiz_card(
     """Return a revision referencing a quiz the caller already owns."""
     note = _Cards(archive, author_id, device_id)
     center = _position(position)
-    if not quiz_id or not author_name or preset not in {"test", "questionnaire"}:
+    if not quiz_id or not author_name or preset not in {"test", "survey"}:
         raise ValueError("Quiz ID, preset and author name are required")
     cover = client.get_quiz_cover(quiz_id)
     try:
