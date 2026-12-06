@@ -10,6 +10,7 @@ from .errors import (
     TransportError,
     UnauthorizedError,
 )
+from .handwriting import add_stroke
 from .models import (
     AppToken,
     Course,
@@ -49,6 +50,7 @@ __all__ = [
     "TransportError",
     "UnauthorizedError",
     "Upload",
+    "add_stroke",
     "add_text_card",
     "edit_card",
     "session_from_browser",

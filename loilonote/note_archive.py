@@ -80,10 +80,7 @@ def edit_card(
     color = None if background_color is None else _argb(background_color)
     coordinates = None if position is None else _position(position)
     entries, body, header, old_version, asset_ids = _read_note(archive)
-    matches = [frame for frame in body["data"]["frames"] if frame["id"] == card_id]
-    if len(matches) != 1:
-        raise ValueError("Card ID must match exactly one frame")
-    card = matches[0]
+    card = _find_card(body, card_id)
     try:
         if color is not None:
             card["content"]["backcolor"] = color
@@ -99,6 +96,13 @@ def edit_card(
 def _validate_updater(user_id, device_id):
     if type(user_id) is not int or user_id <= 0 or not device_id:
         raise ValueError("Updater ID and device are required")
+
+
+def _find_card(body, card_id):
+    matches = [frame for frame in body["data"]["frames"] if frame["id"] == card_id]
+    if len(matches) != 1:
+        raise ValueError("Card ID must match exactly one frame")
+    return matches[0]
 
 
 def _argb(color):
