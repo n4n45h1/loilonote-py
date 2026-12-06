@@ -56,6 +56,8 @@ with LoiLoNote.from_cookies() as loilo:
 
 手元にエクスポート済みのデータがある場合は、Chrome の **Copy as cURL (bash)**（`https://loilonote.app` 宛てで、`-H 'cookie: …'` または `-b '…'` を含むもの）、Cookie-Editor 形式の JSON 配列（文字列またはデコード済みの配列）、Netscape `cookies.txt` の**内容**も渡せます。cURL は実行せず、ファイル名を渡してもライブラリはファイルを読みません。JSON と Netscape では `loilonote.app` / `.loilonote.app` のルートパスにある `connect.sid` だけを取り込みます。エクスポートは他の認証情報を含む場合があるため、可能なら Cookie 1 つを渡す方法を使ってください。
 
+実アカウントでは、Google ログイン済み Chrome にあった loilonote.app の Cookie は `connect.sid` の 1 つだけでした（`HttpOnly`・`Secure`、ログインから約 30 日で期限切れ）。`connect.sid` だけを Cookie ヘッダー・cURL・JSON・Netscape の各形式で渡し、ブラウザを使わずに `list_courses` が成功することを確認しています。期限が切れたら、ブラウザでログインし直して取り直してください。
+
 最初のコア API 呼び出し時にロイロから API トークンを取得し、メモリ内に保持します。ロイロがログイン画面に戻す場合は `SessionExpiredError` になります。API トークンの期限や自動更新は未確認です。認証が切れたらブラウザで再ログインし、現在の Cookie を渡してクライアントを作り直してください。
 
 API トークンを直接渡す場合や、従来の `Session` を使う場合は以下の形式も使えます。
