@@ -3,6 +3,8 @@ from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from ipaddress import ip_address
 from json import loads
+from re import fullmatch, match, sub
+from shlex import split as split_shell
 from types import MappingProxyType
 from typing import Mapping
 from urllib.parse import unquote, urljoin, urlsplit
@@ -10,7 +12,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 import httpx
 
 from ._transport import CORE, WEB, Transport, first_party_origin
-from .errors import AuthenticationError, ProtocolError
+from .errors import AuthenticationError, ProtocolError, SessionExpiredError
 
 _BOOTSTRAP = WEB + "/_/"
 _SESSION_COOKIE = "connect.sid"
@@ -97,10 +99,131 @@ def _session_from_html(body: str, cookie: str | None) -> Session:
         raise ProtocolError("The LoiLo initial state could not be decoded") from None
 
 
+def _cookie_header_values(cookies: str) -> list[str]:
+    if "\r" in cookies or "\n" in cookies:
+        raise AuthenticationError("Expected a single Cookie header")
+    name, colon, value = cookies.partition(":")
+    if colon and name.strip().lower() == "cookie":
+        cookies = value
+    values = []
+    for part in cookies.split(";"):
+        if not part.strip():
+            continue
+        name, sep, value = part.strip().partition("=")
+        if not sep or not fullmatch(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+", name):
+            raise AuthenticationError("Expected a Cookie header or cookie mapping")
+        if name == _SESSION_COOKIE:
+            values.append(value)
+    return values
+
+
+def _curl_cookie_values(cookies: str) -> list[str]:
+    try:
+        args = split_shell(sub(r"\\\r?\n", "", cookies))
+        url = urlsplit(args[1])
+    except (IndexError, ValueError):
+        raise AuthenticationError("Invalid Copy as cURL text") from None
+    if url.scheme != "https" or url.netloc != "loilonote.app":
+        raise AuthenticationError("Expected Copy as cURL for https://loilonote.app")
+    values = []
+    options = iter(args[2:])
+    for option in options:
+        flag, sep, value = option.partition("=")
+        if flag not in {"-H", "--header", "-b", "--cookie"}:
+            continue
+        if not sep:
+            value = next(options, "")
+        if flag in {"-H", "--header"} and value.partition(":")[0].lower() != "cookie":
+            continue
+        values.extend(_cookie_header_values(value))
+    return values
+
+
+def _json_cookie_values(cookies: object) -> list[object]:
+    if not isinstance(cookies, list) or not all(
+        isinstance(row, dict) for row in cookies
+    ):
+        raise AuthenticationError("Expected a Cookie-Editor JSON array")
+    return [
+        row.get("value")
+        for row in cookies
+        if row.get("domain") in ("loilonote.app", ".loilonote.app")
+        and row.get("path") == "/"
+        and row.get("name") == _SESSION_COOKIE
+    ]
+
+
+def _netscape_cookie_values(cookies: str) -> list[str]:
+    values = []
+    for line in cookies.splitlines():
+        line = line.removeprefix("#HttpOnly_")
+        if not line or line.startswith("#"):
+            continue
+        fields = line.split("\t")
+        if len(fields) != 7:
+            raise AuthenticationError("Invalid Netscape cookies.txt data")
+        domain, _, path, _, _, name, value = fields
+        if (
+            domain in ("loilonote.app", ".loilonote.app")
+            and path == "/"
+            and name == _SESSION_COOKIE
+        ):
+            values.append(value)
+    return values
+
+
+def _loilo_cookie(cookies: str | Mapping[str, str] | list[dict[str, object]]) -> str:
+    values: list[object]
+    if isinstance(cookies, Mapping):
+        values = [cookies[_SESSION_COOKIE]] if _SESSION_COOKIE in cookies else []
+    elif isinstance(cookies, list):
+        values = _json_cookie_values(cookies)
+    else:
+        text = cookies.lstrip()
+        if match(r"curl(?:\s|$)", text):
+            values = list(_curl_cookie_values(text))
+        elif text.startswith("["):
+            try:
+                records = loads(text)
+            except ValueError:
+                raise AuthenticationError("Invalid Cookie-Editor JSON") from None
+            values = _json_cookie_values(records)
+        elif text.startswith("#") or text.split("\n", 1)[0].count("\t") == 6:
+            values = list(_netscape_cookie_values(text))
+        else:
+            values = list(_cookie_header_values(cookies))
+    if not values:
+        raise AuthenticationError(f"Missing LoiLo cookie: {_SESSION_COOKIE}")
+    if (
+        len(values) != 1
+        or not isinstance(values[0], str)
+        or not fullmatch(r"[\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]+", values[0])
+    ):
+        raise AuthenticationError(
+            f"Invalid or duplicate LoiLo cookie: {_SESSION_COOKIE}"
+        )
+    return f"{_SESSION_COOKIE}={values[0]}"
+
+
 def session_from_cookie(cookie: str, transport: Transport) -> Session:
     response = transport.send(
         "session bootstrap", "GET", _BOOTSTRAP, headers={"Cookie": cookie}
     )
+    is_login = False
+    if response.is_redirect:
+        try:
+            location = urlsplit(urljoin(_BOOTSTRAP, response.headers["location"]))
+        except (KeyError, ValueError):
+            raise ProtocolError("Invalid LoiLo session bootstrap redirect") from None
+        is_login = (
+            location.scheme == "https"
+            and location.netloc == "loilonote.app"
+            and location.path in {"/login", "/login/"}
+        )
+    if is_login or response.status_code == 401:
+        raise SessionExpiredError(
+            "LoiLo requires a new login; supply a current connect.sid cookie"
+        )
     if response.status_code != 200:
         raise AuthenticationError("The LoiLo session cookie was not accepted")
     return _session_from_html(response.text, cookie)

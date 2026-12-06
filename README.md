@@ -40,6 +40,28 @@ with LoiLoNote.from_browser("http://127.0.0.1:9222") as loilo:
 
 ## トークン・Cookie、またはロイロの学校 ID でログイン
 
+Google / Microsoft でロイロにログイン済みで、Playwright やリモートデバッグを使わない場合は、本人のロイロ用 `connect.sid` Cookie を渡せます。
+
+1. 普段のブラウザで [ロイロノート](https://loilonote.app/) にログインして授業一覧を開きます。
+2. Chrome の DevTools で **Application → Storage → Cookies → https://loilonote.app** を開き、`connect.sid` の値だけを確認します。Google / Microsoft 側の Cookie は不要です。
+3. 自分の端末内で `LoiLoNote.from_cookies({"connect.sid": value})` に渡します。Cookie ヘッダーの文字列、または引数なしで環境変数 `LOILO_COOKIE`（`connect.sid=値` の形式）も使えます。Cookie はパスワードと同様に扱い、ソースコード、チャット、ログ、シェル履歴には残さないでください。
+
+```python
+from loilonote import LoiLoNote
+
+# LOILO_COOKIE は自分の端末で安全に設定する。
+with LoiLoNote.from_cookies() as loilo:
+    courses = loilo.list_courses()
+```
+
+手元にエクスポート済みのデータがある場合は、Chrome の **Copy as cURL (bash)**（`https://loilonote.app` 宛てで、`-H 'cookie: …'` または `-b '…'` を含むもの）、Cookie-Editor 形式の JSON 配列（文字列またはデコード済みの配列）、Netscape `cookies.txt` の**内容**も渡せます。cURL は実行せず、ファイル名を渡してもライブラリはファイルを読みません。JSON と Netscape では `loilonote.app` / `.loilonote.app` のルートパスにある `connect.sid` だけを取り込みます。エクスポートは他の認証情報を含む場合があるため、可能なら Cookie 1 つを渡す方法を使ってください。
+
+実アカウントでは、Google ログイン済み Chrome にあった loilonote.app の Cookie は `connect.sid` の 1 つだけでした（`HttpOnly`・`Secure`、ログインから約 30 日で期限切れ）。`connect.sid` だけを Cookie ヘッダー・cURL・JSON・Netscape の各形式で渡し、ブラウザを使わずに `list_courses` が成功することを確認しています。期限が切れたら、ブラウザでログインし直して取り直してください。
+
+最初のコア API 呼び出し時にロイロから API トークンを取得し、メモリ内に保持します。ロイロがログイン画面に戻す場合は `SessionExpiredError` になります。API トークンの期限や自動更新は未確認です。認証が切れたらブラウザで再ログインし、現在の Cookie を渡してクライアントを作り直してください。
+
+API トークンを直接渡す場合や、従来の `Session` を使う場合は以下の形式も使えます。
+
 ```python
 import os
 
