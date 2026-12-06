@@ -24,7 +24,7 @@ from .models import (
     TimelinePage,
     Upload,
 )
-from .note_archive import add_text_card
+from .note_archive import add_text_card, edit_card
 
 __all__ = [
     "APIError",
@@ -50,5 +50,6 @@ __all__ = [
     "UnauthorizedError",
     "Upload",
     "add_text_card",
+    "edit_card",
     "session_from_browser",
 ]
