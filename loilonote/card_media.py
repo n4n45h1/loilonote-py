@@ -5,7 +5,7 @@ import math
 import wave
 from typing import Literal
 
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .card_operations import _Cards, _Revision, add_asset_card
 from .client import LoiLoNote
@@ -43,8 +43,8 @@ def add_photo_card(
                 if source.format == "JPEG"
                 else (".png", "image/png")
             )
-            size = source.size
-            preview = source.convert("RGBA")
+            preview = ImageOps.exif_transpose(source).convert("RGBA")
+            size = preview.size
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         raise ValueError("Expected a readable PNG or JPEG") from None
 
