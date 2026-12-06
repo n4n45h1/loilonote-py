@@ -95,6 +95,10 @@ class Operation(Generic[T]):
             payload: Any = dict(self.body_defaults)
             if self.name == "rename_note":
                 payload["id"] = path["note_id"]
+            if self.name == "get_courses_attributes" and isinstance(
+                fields.get("ids"), (list, tuple)
+            ):
+                fields["ids"] = json.dumps(fields["ids"], separators=(",", ":"))
 
             def assign(
                 specs: list[str], target: dict[str, Any], *, stringify: bool = False
@@ -189,7 +193,9 @@ class Operations:
     get_course = op(
         "GET", "/courses/{course_id}", query="has_graduated_student", verified=True
     )
-    get_courses_attributes = op("GET", "/courses/attributes", query="!ids")
+    get_courses_attributes = op(
+        "GET", "/courses/attributes", query="!ids", verified=True
+    )
     get_course_user_status = op("GET", "/courses/{course_id}/user_status")
     get_course_teacher_status = op("GET", "/courses/{course_id}/teacher_status")
     get_course_temporary_teachers = op("GET", "/courses/{course_id}/temporary_teachers")
