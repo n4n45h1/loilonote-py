@@ -39,7 +39,7 @@ data, version, assets = edit_card(
 - 背景色は `content.backcolor`、文字色は `gadgets.title.forecolor`。いずれも `#AARRGGBB`（アルファが先、`FF` は不透明）。背景変更は UI で保存後に `#FFB3DDFC` を確認しました。
 - テキストカードは `type: "title"`。本文は `gadgets.title.text`、文字サイズは `font_size` です。30 は保存上のフォントサイズで、表示時はカード寸法やズームで変わり、画面上の 30 CSS px とは限りません。`attributes` にもフォント・サイズと色が入り、`attribute_ranges` は UTF-16 コード単位で範囲を指します。UI で本文を追記した際も保存値が 30 であることを確認しました。
 - `vertical`、`h_alignment`、`v_alignment` で文字方向と配置を指定します。Web 7.13.0 の通常のタイトル編集コマンドには、文字だけの XY 位置や回転角の指定がありません。カードの回転操作も画像カードに限定されています。ヘルパが移動するのは文字だけでなくカード全体です。
-- 画像カードは `type: "picture"` で `content.asset.remote_id` に画像アセットを参照します。画像回転用に `content.rotated_image_archive` があります。図形・思考ツールの形式は未確認です。
+- 画像カードは `type: "picture"` で `content.asset.remote_id` に画像アセットを参照します。画像回転用に `content.rotated_image_archive` があります。シンキングツールは下表を参照してください。個別の図形の形式は未確認です。
 
 ## 手書き
 
@@ -75,3 +75,42 @@ loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
 個人ノートは `POST /api/notes/upload` の multipart で、`id`、`version`、`data`（ZIP）、`assets`（参照アセット ID の JSON 配列）と、必要なら `course_id` を渡します。
 
 UI 内部には `cardEdited`（`cardId` と `replacement`）、`cardMoved`（`cardId`、`position: {x,y}`、`committed`）、`stroke`（`cardId`、`target`、`operation` など）があります。これらは個人ノートの upload にそのまま渡すリクエストではありません。共同編集には Socket.IO の `joinDocumentRoom` とコマンドメッセージが別にありますが、共同編集ルームでの送受信は未検証です。
+
+## カード操作と書き出し
+
+Web 7.13.0 の公開バンドル、Chrome DevTools Protocol で観測した HTTP ステータス、および自主学習ノートの保存前後の ZIP を比較しました。共同編集の送受信はこの検証の対象外です。
+
+| 操作 | 形式・API | Python と実測結果 |
+| --- | --- | --- |
+| 連結・解除 | `data.connections` に `{"from":"…","to":"…","as_different_group":false}`。Web 内部は `connectorConnected` / `connectorDisconnected` | `connect_cards` / `disconnect_cards`。Chrome で連結、Python で連結・解除後の再取得を確認 |
+| コピー・複製 | Web の `cardsCopied` がカード、子ツリー、接続などを扱う | `duplicate_card` はサブツリーと内部接続を新 ID で複製し、素材は再利用。Chrome の複製と Python の再取得を確認。クリップボードへのコピーは未検証 |
+| 削除 | Web 内部は `cardDeleted`。カードと子孫を除く | `delete_card` の保存・再取得で確認。Chrome では確認ダイアログまで到達したが、削除はアーカイブに反映されなかった |
+| 別カードに入れる・取り出す | `data.tree_states` の `children`。Web 内部は `treeStateChanged` | `nest_card`。Python で移動・取り出しを保存・再取得。Chrome の操作による入れ子の保存は未確認 |
+| ノート ZIP | `POST /api/notes/{id}/export` に参照素材 ID の配列 | `export_note_archive` で ZIP を取得。通常の `download_note` はノート本体 |
+| カード PDF／画像／動画 | Web のエクスポートメニュー。PDF はクライアントのカード描画から生成 | Chrome で PDF と PNG のダウンロードを確認。動画と PDF／画像の Python 描画は未実装 |
+| 素材のダウンロード | `GET /api/assets/{id}`。元の素材であり、手書き等を合成しない | `download_card_asset` で PNG、Thinking Tool PDF、WAV の参照を解決し、元カードと同じバイト列を確認 |
+| ファイル・音楽 | `POST /api/generic_files` → `POST /api/assets`。素材は `content.asset.remote_id`、音声の再生範囲は `in_point` / `out_point` | Chrome で PNG・WAV を追加。`add_asset_card` は既存アセットから画像・PDF・音声カードを作成。BGM の設定と再生は未確認 |
+| シンキングツール | `type: "pdf"`、`content.usage: "thinking_tool"`、`page_size` / `page_index` を持つ | `add_asset_card(kind="thinking_tool")`。Chrome と Python で同じ 2 Circle Venn の表示を確認 |
+| テキスト | `type: "title"` と `gadgets.title` | `add_text_card`。検証は上記参照 |
+| 録音・カメラ | Web の録音参照は `gadgets.naration`。検証ブラウザにマイク・カメラが見えなかった | WAV インポートのみ実測。録音・撮影は未検証・未実装 |
+| 地図 | 公開モデルに `type: "map"` と `content.asset` が存在 | 個人ノートの作成経路は未確認。作成ヘルパなし |
+| テスト・アンケート | Web コードは補助サービスの `POST /api/quiz` → cover 取得 → `type: "quiz"` の `content.quiz_id` を参照 | Chrome で選択肢を確認。保存済みカードやクイズ作成成功は確認できず、カード作成ヘルパなし |
+| 印刷 | カード専用の API は未確認 | Chrome で出力した PDF を通常の PDF ビューアーから印刷可能。印刷操作自体は未検証 |
+
+```python
+from loilonote import connect_cards, download_card_asset, export_note_archive
+
+data, version, assets = connect_cards(
+    loilo.download_note(note_id),
+    first_id,
+    second_id,
+    updater_id=user_id,
+    device_id=device_id,
+)
+loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
+
+original_bytes = download_card_asset(loilo, loilo.download_note(note_id), picture_id)
+note_zip = export_note_archive(loilo, note_id)
+```
+
+構造を編集するヘルパは通常の個人ノート用です。連結先を上書きせず、既存の連結がサブツリーの外に伸びている場合は先に解除が必要です。折りたたみや特殊な連結グループには制限があります。複製はピン・お気に入りや外部のクイズ／出席レコードを複製しません。カード削除はノート内の参照を除くだけで、サーバー上の素材そのものは削除しません。`add_asset_card` はアセットをアップロードしないため、先に `upload_generic_file` と `create_asset` で用意するか、自分が利用できる既存アセットを指定してください。
