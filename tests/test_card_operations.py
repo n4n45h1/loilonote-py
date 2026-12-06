@@ -1,5 +1,6 @@
 import io
 import json
+import struct
 import wave
 import zipfile
 from urllib.parse import parse_qs
@@ -255,6 +256,51 @@ def test_photo_applies_exif_orientation_without_changing_original():
             assert preview.size == (40, 80)
             assert preview.getpixel((20, 20))[2] > 240
             assert preview.getpixel((20, 60))[0] > 240
+
+
+def test_recording_supports_extensible_24_bit_pcm_without_reencoding():
+    pcm = bytes.fromhex("0100000000001000800000aa00389b71")
+    fmt = struct.pack("<HHIIHHHHI", 0xFFFE, 2, 8000, 48000, 6, 24, 22, 24, 3)
+    samples = bytes(24000)
+    chunks = (
+        b"JUNK\x01\x00\x00\x00x\x00"
+        + b"fmt "
+        + struct.pack("<I", len(fmt) + len(pcm))
+        + fmt
+        + pcm
+        + b"data"
+        + struct.pack("<I", len(samples))
+        + samples
+    )
+    wav = b"RIFF" + struct.pack("<I", len(chunks) + 4) + b"WAVE" + chunks
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        if request.url.path == "/api/generic_files":
+            assert request.content == wav
+            return httpx.Response(200, json={"id": "file"})
+        assert request.url.path == "/api/assets"
+        assert json.loads(json.loads(request.content)["metadata"]) == [
+            {"duration": 0.5}
+        ]
+        return httpx.Response(200, json={"result": "recording"})
+
+    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+        original = _archive(extension=b"preserved")
+        payload, _, assets = add_card_recording(client, original, "a", wav, **UPDATER)
+        assert assets == ["music", "recording"]
+        assert _data(payload)["frames"][0]["gadgets"]["naration"]["asset"] == {
+            "remote_id": "recording",
+            "extension": ".wav",
+        }
+        with pytest.raises(ValueError, match="PCM WAV"):
+            add_card_recording(
+                client, original, "a", wav.replace(pcm, b"\x03" + pcm[1:]), **UPDATER
+            )
+        with pytest.raises(ValueError, match="Truncated WAV"):
+            add_card_recording(client, original, "a", wav[:-1], **UPDATER)
+    assert len(requests) == 2
 
 
 @pytest.mark.parametrize("preset", ["test", "survey"])

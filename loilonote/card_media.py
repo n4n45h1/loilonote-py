@@ -2,7 +2,7 @@
 
 import io
 import math
-import wave
+import struct
 from typing import Literal
 
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -19,6 +19,8 @@ from .note_archive import (
     _read_note,
     _validate_updater,
 )
+
+_PCM_SUBFORMAT = bytes.fromhex("0100000000001000800000aa00389b71")
 
 
 def add_photo_card(
@@ -89,17 +91,7 @@ def add_card_recording(
         raise ValueError("Card already has a recording; specify replace=True")
 
     if format == "wav":
-        try:
-            with wave.open(io.BytesIO(audio), "rb") as source:
-                frames = source.getnframes()
-                if (
-                    len(source.readframes(frames))
-                    != frames * source.getnchannels() * source.getsampwidth()
-                ):
-                    raise ValueError("Truncated WAV data")
-                duration = frames / source.getframerate()
-        except (EOFError, wave.Error):
-            raise ValueError("Expected PCM WAV data") from None
+        duration = _pcm_wav_duration(audio)
         extension, mime = ".wav", "audio/wav"
     elif format == "webm":
         if not audio.startswith(b"\x1a\x45\xdf\xa3"):
@@ -187,6 +179,46 @@ def add_quiz_card(
     )
     note.data["tree_states"].append({"id": card_id, "children": []})
     return note.pack()
+
+
+def _pcm_wav_duration(audio: bytes) -> float:
+    if len(audio) < 12 or audio[:4] != b"RIFF" or audio[8:12] != b"WAVE":
+        raise ValueError("Expected PCM WAV data")
+    end = 8 + struct.unpack_from("<I", audio, 4)[0]
+    if end > len(audio):
+        raise ValueError("Truncated WAV data")
+    offset = 12
+    frame_size = rate = 0
+    while offset + 8 <= end:
+        chunk = audio[offset : offset + 4]
+        size = struct.unpack_from("<I", audio, offset + 4)[0]
+        start = offset + 8
+        if start + size > end:
+            raise ValueError("Truncated WAV data")
+        if chunk == b"fmt " and size >= 16:
+            tag, channels, rate, _, frame_size, bits = struct.unpack_from(
+                "<HHIIHH", audio, start
+            )
+            if tag == 0xFFFE and size >= 40:
+                extra_size, valid_bits = struct.unpack_from("<HH", audio, start + 16)
+                if (
+                    22 <= extra_size <= size - 18
+                    and 0 < valid_bits <= bits
+                    and audio[start + 24 : start + 40] == _PCM_SUBFORMAT
+                ):
+                    tag = 1
+            if (
+                tag != 1
+                or not (channels and rate and bits)
+                or frame_size != channels * ((bits + 7) // 8)
+            ):
+                raise ValueError("Expected PCM WAV data")
+        elif chunk == b"data" and frame_size:
+            if size % frame_size:
+                raise ValueError("Truncated WAV data")
+            return (size // frame_size) / rate
+        offset = start + size + size % 2
+    raise ValueError("Expected PCM WAV data")
 
 
 def _create_media_asset(client, file_id, metadata, thumbnails):
