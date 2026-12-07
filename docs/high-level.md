@@ -36,9 +36,7 @@ editor = EditorIdentity(
     device_id=your_device_id,
 )
 with LoiLoNote.from_cookies() as loilo:
-    note = loilo.notes.get(
-        note_id, course_id="self-study", editor=editor
-    )
+    note = loilo.notes.get(note_id, course_id="self-study", editor=editor)
     card = note.add_text("今日の復習")
     note.edit_card(card.id, background_color="#FFB3DDFC")
     print(note.text)

@@ -219,7 +219,9 @@ class Assignments:
         def fetch(**kwargs: Any) -> Any:
             return self._client.list_submissions(course_id, **kwargs)
 
-        yield from _pages(fetch, "submissions", page_size=page_size, max_items=max_items)
+        yield from _pages(
+            fetch, "submissions", page_size=page_size, max_items=max_items
+        )
 
     def list(
         self,
