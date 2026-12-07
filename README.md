@@ -39,3 +39,7 @@ with LoiLoNote.from_cookies() as client:
 - [動作確認状況](docs/verification.md)
 
 LoiLo 社とは無関係の非公式プロジェクトです。利用を許可されたデータのみを扱ってください。非公開 API の変更やアカウントの権限によって動作が変わる場合があります。
+
+## ライセンス
+
+MIT License. See [LICENSE](LICENSE).
