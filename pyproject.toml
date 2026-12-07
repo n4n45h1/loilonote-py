@@ -1,10 +1,12 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "loilonote-py"
 version = "0.1.0"
+license = "MIT"
+license-files = ["LICENSE"]
 description = "Unofficial Python client for LoiLoNote School"
 readme = "README.md"
 requires-python = ">=3.10"
