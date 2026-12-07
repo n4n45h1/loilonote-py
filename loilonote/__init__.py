@@ -11,11 +11,13 @@ from .card_operations import (
     nest_card,
 )
 from .client import LoiLoNote
+from .documents import Card, EditorIdentity, NoteDocument
 from .errors import (
     APIError,
     AuthenticationError,
     ForbiddenError,
     LoiLoError,
+    NoteConflictError,
     ProtocolError,
     RateLimitError,
     SessionExpiredError,
@@ -39,21 +41,32 @@ from .models import (
 )
 from .note_archive import add_text_card, edit_card
 from .render import render_card, render_note, render_note_pdf
+from .resources import Assignments, CourseRef, Courses, Materials, NoteRef, Notes
 
 __all__ = [
     "APIError",
     "AppToken",
+    "Assignments",
     "AuthenticationError",
+    "Card",
     "Course",
     "CourseGroup",
+    "CourseRef",
+    "Courses",
     "Download",
+    "EditorIdentity",
     "ForbiddenError",
     "LoiLoError",
     "LoiLoNote",
     "MaterialFolder",
+    "Materials",
     "Note",
+    "NoteConflictError",
+    "NoteDocument",
     "NoteHeaders",
     "NotePage",
+    "NoteRef",
+    "Notes",
     "ProtocolError",
     "RateLimitError",
     "Session",

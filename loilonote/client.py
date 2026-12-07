@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from os import getenv
-from typing import Any, Mapping
+from typing import TYPE_CHECKING, Any, Mapping
 
 import httpx
 
@@ -18,6 +18,9 @@ from .auth import (
 )
 from .errors import APIError, AuthenticationError, ProtocolError
 from .models import AppToken, Download, NoteHeaders, Upload
+
+if TYPE_CHECKING:
+    from .resources import Assignments, Courses, Materials, Notes
 
 _LANGUAGE = {
     "ja-JP": "ja",
@@ -42,6 +45,30 @@ class LoiLoNote(Operations):
         self._transport = Transport(transport, timeout)
         self._session = session
         self._app_tokens: dict[str, AppToken] = {}
+
+    @property
+    def courses(self) -> Courses:
+        from .resources import Courses
+
+        return Courses(self)
+
+    @property
+    def notes(self) -> Notes:
+        from .resources import Notes
+
+        return Notes(self)
+
+    @property
+    def materials(self) -> Materials:
+        from .resources import Materials
+
+        return Materials(self)
+
+    @property
+    def assignments(self) -> Assignments:
+        from .resources import Assignments
+
+        return Assignments(self)
 
     @classmethod
     def from_browser(

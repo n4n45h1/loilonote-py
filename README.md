@@ -18,9 +18,10 @@ python -m pip install .
 from loilonote import LoiLoNote
 
 with LoiLoNote.from_cookies() as loilo:
-    for group in loilo.list_courses():
-        for course in group.get("courses", []):
-            print(course["name"])
+    for course in loilo.courses.list():
+        print(course.name)
+        for note in course.notes.iter(max_items=10):
+            print(note.name)
 ```
 
 Google / Microsoft ログイン済みの Chrome を利用する方法もあります。認証情報の取り扱いと設定手順は [認証ガイド](docs/authentication.md) を参照してください。
@@ -41,6 +42,7 @@ Google / Microsoft ログイン済みの Chrome を利用する方法もあり�
 
 - [インストール・依存関係](docs/getting-started.md)
 - [認証ガイド](docs/authentication.md)
+- [高水準 SDK（v0.2）](docs/high-level.md)
 - [基本的な使い方](docs/usage.md)
 - [API リファレンス](docs/api-reference.md)
 - [ノート・カード編集](docs/note-editing.md)
