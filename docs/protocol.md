@@ -1,65 +1,16 @@
-# アーカイブ編集・検証記録
-
-通常の操作は [ノート・カード編集](note-editing.md) を参照してください。以下は従来のヘルパとプロトコルの詳細です。
+# ノート保存プロトコル
 
 Web クライアント 7.13.0 のモデルと、自主学習の一時ノートで取得したアーカイブを調べた結果です。非公開仕様なので、別バージョンや共有ノートへの適用は保証しません。
 
-カード形式・座標・手書きの内部仕様は [ファイル形式](file-formats.md) を参照してください。画像や PDF にするだけなら [描画ガイド](rendering.md) を利用できます。
-
-## Python からの編集
-
-```python
-from loilonote import add_text_card, edit_card
-
-# 新しいテキストカードを追加する場合
-data, version, assets = add_text_card(
-    latest_archive,
-    "メモ",
-    author_id=user_id,
-    author_name=display_name,
-    device_id=device_id,
-    position=(160, 80),
-    font_size=30,
-    text_color="#FF183070",
-)
-
-# または、既存カードの背景・位置を更新する場合
-data, version, assets = edit_card(
-    latest_archive,
-    card_id,
-    updater_id=user_id,
-    device_id=device_id,
-    background_color="#FFB3DDFC",
-    position=(240, 120),
-)
-```
-
-どちらもオフラインの加工です。保存する場合だけ `loilo.upload_note(id=note_id, version=version, data=data, assets=assets)` を呼びます（授業内の個人ノートは `course_id` も指定）。本人の ID・表示名・デバイス ID を使い、他のエディタを閉じて最新のアーカイブを取得してから編集してください。ヘルパはノート全体を書き出し、同時編集のマージはしません。
+カード形式・座標は [ファイル形式](file-formats.md)、利用者向けの操作は [ノート・カード編集](note-editing.md) を参照してください。このページの関数名は内部の検証対象を示します。
 
 ## 手書き
 
 形式の詳細は [ファイル形式](file-formats.md#手書き) を参照してください。
 
-```python
-from loilonote import add_stroke
-
-data, version, assets = add_stroke(
-    loilo,
-    loilo.download_note(note_id),
-    card_id,
-    [(80, 100), (150, 160), (240, 80)],
-    "#FF2255CC",
-    12,
-    updater_id=user_id,
-    device_id=device_id,
-    tool="pencil",
-)
-loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
-```
-
 `add_stroke` は個人ノートのカードに鉛筆・ペン・ブラシを1本追加します。座標と太さは描画キャンバス単位です（標準テキストカードでは 1024 × 768）。ペン・ブラシでは点ごとに `(x, y, width)` で太さを上書きできます。既存の線があれば元のアセットを取得し、ストロークをそのまま残して新しいアセットを作ります。サムネイルは既存プレビューに線を重ねた近似で、Web 版と完全に同一の描画ではありません。
 
-ヘルパはファイルとアセットをアップロードしますが、ノート自体への登録は、返されたデータで `upload_note` を呼んだ場合に確定します。連続して追記する場合は、保存後に最新のノートを取得し直してください。ノート保存をしない場合や途中で通信エラーが発生した場合、作成済みのファイルやアセットが残ることがあります。共同編集の差分・資料注釈は扱いません。
+ファイルとアセットはノート本体の保存より先にアップロードされます。ノート本体は保存リクエストで確定します。ノート保存をしない場合や途中で通信エラーが発生した場合、作成済みのファイルやアセットが残ることがあります。共同編集の差分・資料注釈は扱いません。
 
 ## 保存リクエストと共同編集
 
@@ -89,55 +40,9 @@ Web 7.13.0 の公開バンドル、Chrome DevTools Protocol で観測した HTTP
 | テスト・アンケート | 補助サービスのクイズ作成（`POST /api/quiz`）→ cover 取得 → `type: "quiz"` の `content.quiz_id` を参照 | Chrome でテストの作成と保存を確認。`add_quiz_card(preset="test")` で同じ本人所有テストを参照したカードを作り、再取得と表示を確認。アンケートは未検証 |
 | 印刷 | Web 7.13.0 のカード編集ではカード印刷用 API／操作を特定できず | カード PDF を出力してブラウザや PDF ビューアーで印刷する経路。実際のプリンター出力は未検証 |
 
-```python
-from loilonote import connect_cards, download_card_asset, export_note_archive
-
-data, version, assets = connect_cards(
-    loilo.download_note(note_id),
-    first_id,
-    second_id,
-    updater_id=user_id,
-    device_id=device_id,
-)
-loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
-
-original_bytes = download_card_asset(loilo, loilo.download_note(note_id), picture_id)
-note_zip = export_note_archive(loilo, note_id)
-```
-
 構造を編集するヘルパは通常の個人ノート用です。連結先を上書きせず、既存の連結がサブツリーの外に伸びている場合は先に解除が必要です。折りたたみや特殊な連結グループには制限があります。複製はピン・お気に入りや外部のクイズ／出席レコードを複製しません。カード削除はノート内の参照を除くだけで、サーバー上の素材そのものは削除しません。`add_asset_card` はアセットをアップロードしないため、先に `upload_generic_file` と `create_asset` で用意するか、自分が利用できる既存アセットを指定してください。
 
 ### 写真・録音・テスト
-
-```python
-from loilonote import add_card_recording, add_photo_card, add_quiz_card
-
-author = {"author_id": user_id, "author_name": display_name, "device_id": device_id}
-data, version, assets = add_photo_card(
-    loilo, loilo.download_note(note_id), jpeg_bytes, position=(0, 200), **author
-)
-loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
-
-data, version, assets = add_card_recording(
-    loilo,
-    loilo.download_note(note_id),
-    card_id,
-    wav_bytes,
-    updater_id=user_id,
-    device_id=device_id,
-)
-loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
-
-data, version, assets = add_quiz_card(
-    loilo,
-    loilo.download_note(note_id),
-    own_quiz_id,
-    preset="test",
-    position=(200, 200),
-    **author,
-)
-loilo.upload_note(id=note_id, version=version, data=data, assets=assets)
-```
 
 - `add_photo_card` は JPEG／PNG の元データと 2 種類のサムネイルをアップロードします。カメラの起動自体は行いません。
 - `add_card_recording` はテキスト・写真・PDF カードに音声を添付します。PCM WAV はファイルから秒数を読み取り、WebM 音声は `format="webm", duration=秒数` を指定します（WebM の再生は未検証）。既存の録音には `replace=True` が必要です。

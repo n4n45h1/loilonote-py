@@ -1,4 +1,4 @@
-"""Opt-in, read-only live smoke check. Does not print account data."""
+"""Opt-in, read-only SDK smoke check. Does not print account data."""
 
 import argparse
 import os
@@ -21,36 +21,24 @@ def main() -> int:
                 )
             )
         )
-        with client as loilo:
-            groups = loilo.list_courses()
-            print("OK courses/v3")
-            loilo.list_closed_years()
-            print("OK courses/ended")
-            course = next(
-                (item for group in groups for item in group.get("courses", [])), None
-            )
-            if not course:
+        with client:
+            courses = client.courses.list()
+            print("OK courses.list")
+            client.courses.list_closed_years()
+            if not courses:
                 print("SKIP course-dependent reads (no accessible course)")
                 return 0
-            course_id = course["course_id"]
-            loilo.get_course(course_id)
-            print("OK course detail")
-            notes = loilo.list_notes(course_id=course_id, limit=1)
-            print("OK notes/v2")
-            loilo.list_shared_notes(course_id=course_id, limit=1)
-            print("OK notes/shared/v3")
-            loilo.list_timeline(course_id, count=1)
-            print("OK timeline_entries")
-            loilo.list_submissions(course_id)
-            print("OK submissions/v2")
-            loilo.list_shared_material_subjects(course_id)
-            print("OK document_group_shared_subjects")
-            if folder := course.get("course_root_document_group_id"):
-                loilo.get_material_folder(folder)
-                print("OK document group contents")
-            if items := notes.get("notes"):
-                loilo.get_note_headers(items[0]["id"])
-                print("OK note HEAD")
+            course = client.courses.get(courses[0].id)
+            notes = course.notes.list(max_items=1)
+            client.shared_notes.list(course_id=course.id, limit=1)
+            client.timeline.list(course.id, count=1)
+            course.assignments.list(max_items=1)
+            client.materials.list_shared_subjects(course.id)
+            if folder := course.raw.get("course_root_document_group_id"):
+                client.materials.get(folder)
+            if notes:
+                course.notes.headers(notes[0].id)
+            print("OK course reads")
             return 0
     except (LoiLoError, ImportError) as error:
         print(f"FAIL {type(error).__name__}: {error}")

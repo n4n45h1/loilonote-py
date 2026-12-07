@@ -5,7 +5,8 @@
 ```sh
 python -m pip install '.[dev]'
 python -m pytest
-ruff check .
+python -m ruff check .
+python -m ruff format --check .
 # 環境変数 LOILO_AUTH_TOKEN または LOILO_COOKIE を利用:
 python -m scripts.smoke_read
 # またはログイン済みのローカル Chrome を利用:
@@ -29,3 +30,13 @@ python -m twine check --strict dist/*
 PyPI への公開は行いません。
 
 ワークフローは [ci.yml](../.github/workflows/ci.yml) を参照してください。
+
+## パッケージ構成
+
+- `loilonote/resources/`: 公開オブジェクトと機能別 API。
+- `loilonote/_internal/`: 通信とレスポンススキーマ。
+- `loilonote/_formats/`: ファイル形式の解析・編集。
+- `loilonote/rendering/`: 描画。
+- `loilonote/models.py` / `exceptions.py`: 共通の値と例外。
+
+[ファイル形式](file-formats.md) / [保存プロトコル](protocol.md) / [動作確認状況](verification.md)

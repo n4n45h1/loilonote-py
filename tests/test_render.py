@@ -7,7 +7,7 @@ from base64 import b64encode
 
 from PIL import Image
 
-from loilonote import render_card, render_note, render_note_pdf
+from loilonote.rendering import render_card, render_note, render_note_pdf
 
 
 def _zip(**entries):

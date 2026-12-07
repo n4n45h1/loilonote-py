@@ -9,14 +9,9 @@ import httpx
 import pytest
 from PIL import Image
 
-from loilonote import (
-    LoiLoNote,
-    ProtocolError,
-    Session,
+from loilonote import ProtocolError, Session
+from loilonote._formats.cards import (
     add_asset_card,
-    add_card_recording,
-    add_photo_card,
-    add_quiz_card,
     connect_cards,
     delete_card,
     disconnect_cards,
@@ -25,6 +20,8 @@ from loilonote import (
     export_note_archive,
     nest_card,
 )
+from loilonote._formats.media import add_card_recording, add_photo_card, add_quiz_card
+from loilonote._internal.client import APIClient
 
 UPDATER = {"updater_id": 2, "device_id": "test-device"}
 
@@ -143,7 +140,7 @@ def test_add_asset_card_download_and_export():
         assert json.loads(parse_qs(request.content.decode())["assets"][0]) == assets
         return httpx.Response(200, content=b"export")
 
-    with LoiLoNote(Session("unit"), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session("unit"), transport=httpx.MockTransport(handler)) as client:
         assert download_card_asset(client, payload.content, added["id"]) == b"%PDF-"
         assert export_note_archive(client, 4) == b"export"
 
@@ -178,7 +175,7 @@ def test_photo_and_recording_uploads_use_assets_and_preserve_other_references():
         assets.append(json.loads(request.content))
         return httpx.Response(200, json={"result": f"asset-{len(assets)}"})
 
-    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session("test"), transport=httpx.MockTransport(handler)) as client:
         pic, version, refs = add_photo_card(
             client,
             original,
@@ -237,7 +234,7 @@ def test_photo_applies_exif_orientation_without_changing_original():
         assert request.url.path == "/api/assets"
         return httpx.Response(200, json={"result": "asset"})
 
-    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session("test"), transport=httpx.MockTransport(handler)) as client:
         payload, _, _ = add_photo_card(
             client,
             _archive(extension=b"preserved"),
@@ -272,7 +269,7 @@ def test_photo_ignores_invalid_exif_when_pixels_are_readable():
         assert request.url.path == "/api/assets"
         return httpx.Response(200, json={"result": "asset"})
 
-    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session("test"), transport=httpx.MockTransport(handler)) as client:
         payload, _, _ = add_photo_card(
             client,
             _archive(extension=b"preserved"),
@@ -323,7 +320,7 @@ def test_recording_supports_extensible_24_bit_pcm_without_reencoding():
         ]
         return httpx.Response(200, json={"result": "recording"})
 
-    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session("test"), transport=httpx.MockTransport(handler)) as client:
         original = _archive(extension=b"preserved")
         payload, _, assets = add_card_recording(client, original, "a", wav, **UPDATER)
         assert assets == ["music", "recording"]

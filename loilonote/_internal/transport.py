@@ -2,7 +2,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-from .errors import (
+from ..exceptions import (
     APIError,
     ForbiddenError,
     ProtocolError,

@@ -10,8 +10,8 @@ def main() -> None:
     parser.add_argument("--course-id", default="self-study")
     args = parser.parse_args()
     with LoiLoNote.from_cookies() as client:
-        for ref in client.notes.iter(args.course_id, max_items=20):
-            print(ref.id, ref.name)
+        for note in client.notes.iter(args.course_id, max_items=20):
+            print(note.id, note.name)
 
 
 if __name__ == "__main__":

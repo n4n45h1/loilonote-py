@@ -1,25 +1,51 @@
-"""Public resource interfaces."""
+"""Public resource objects and collections."""
 
-from .assignments import AssignmentRef, Assignments
-from .courses import CourseRef, Courses
-from .materials import (
-    MaterialDocumentRef,
-    MaterialFolderRef,
-    Materials,
-    MaterialSearchResults,
-)
-from .notes import NoteRef, Notes, NoteSearchHit
+from .account import Account
+from .assets import Assets
+from .assignments import Assignment, Assignments
+from .attendance import Attendance
+from .cards import Card, Cards
+from .courses import Course, Courses
+from .documents import Documents
+from .groups import Groups
+from .materials import MaterialDocument, MaterialFolder, MaterialSearchResults, Materials
+from .note_groups import NoteGroups
+from .notes import Note, Notes, NoteSearchHit
+from .notifications import Notifications
+from .quizzes import Quizzes
+from .screen import Screen
+from .shared_notes import SharedNotes
+from .sharing import Sharing
+from .subjects import Subjects
+from .timeline import Timeline
+from .users import Users
 
 __all__ = [
-    "AssignmentRef",
+    "Account",
+    "Assets",
+    "Assignment",
     "Assignments",
-    "CourseRef",
+    "Attendance",
+    "Card",
+    "Cards",
+    "Course",
     "Courses",
-    "MaterialDocumentRef",
-    "MaterialFolderRef",
+    "Documents",
+    "Groups",
+    "MaterialDocument",
+    "MaterialFolder",
     "MaterialSearchResults",
     "Materials",
-    "NoteRef",
+    "Note",
+    "NoteGroups",
     "NoteSearchHit",
     "Notes",
+    "Notifications",
+    "Quizzes",
+    "Screen",
+    "SharedNotes",
+    "Sharing",
+    "Subjects",
+    "Timeline",
+    "Users",
 ]

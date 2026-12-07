@@ -4,7 +4,8 @@ import zipfile
 
 import pytest
 
-from loilonote import ProtocolError, add_text_card, edit_card
+from loilonote import ProtocolError
+from loilonote._formats.note import add_text_card, edit_card
 
 HEADER = {"format": "note", "format_version": "3.15.0.0", "updater": {"id": 1}}
 
