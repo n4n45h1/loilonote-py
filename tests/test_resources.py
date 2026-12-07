@@ -12,6 +12,7 @@ from loilonote import (
     NoteConflictError,
     NoteDocument,
     NoteHeaders,
+    Notes,
     ProtocolError,
     Session,
 )
@@ -161,3 +162,73 @@ def test_read_document_from_real_client_and_render_offline():
         note = c.notes.get(42, course_id="self-study")
         assert note.cards == ()
         assert note.render().size == (1, 1)
+
+
+def test_card_collection_and_duplicate():
+    client, note = editable()
+    cards = note.cards
+    first = cards.add_text("First")
+    assert len(cards) == 1
+    assert cards.get(first.id) == first
+    cards.edit(first.id, background_color="#FFB3DDFC")
+    copy = cards.duplicate(first.id, position=(400, 100))
+    assert copy.id != first.id
+    assert copy.text == first.text
+    assert len(cards) == 2
+    cards.delete(first.id)
+    assert cards.list() == [copy]
+    assert client.mock_calls == []
+
+
+def test_note_ref_supplies_metadata_without_extra_request():
+    def handler(request):
+        if request.url.path == "/api/notes/v2":
+            return httpx.Response(200, json={"notes": [{"id": 42, "name": "Memo"}]})
+        assert request.url.path == "/api/notes/42"
+        return httpx.Response(200, content=archive())
+
+    with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
+        note = c.notes.list()[0].open()
+        assert note.name == "Memo"
+        assert note.raw["id"] == 42
+
+
+def test_note_metadata_is_lazy():
+    client = Mock()
+    client.get_note_info.return_value = {"id": 42, "name": "Memo"}
+    note = NoteDocument(client, 42, archive())
+    assert client.mock_calls == []
+    assert note.name == "Memo"
+    assert note.raw["id"] == 42
+    client.get_note_info.assert_called_once_with(42)
+
+
+def test_scoped_search_does_not_silently_search_all_notes():
+    client = Mock()
+    with pytest.raises(ValueError, match="global"):
+        Notes(client, course_id=42).search("test")
+    client.search_notes.assert_not_called()
+
+
+def test_resource_records_and_scoped_assignments():
+    def handler(request):
+        if request.url.path == "/api/courses/v3":
+            return httpx.Response(
+                200, json=[{"courses": [{"course_id": 42, "name": "Math"}]}]
+            )
+        if request.url.path == "/api/courses/42/submissions/v2":
+            return httpx.Response(
+                200, json={"submissions": [{"id": 7, "submission_number": 2}]}
+            )
+        assert request.url.path == "/api/document_groups/3/contents"
+        return httpx.Response(
+            200, json={"id": 3, "documents": [{"id": 9, "name": "Worksheet"}]}
+        )
+
+    with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
+        assignment = c.courses.list()[0].assignments.list()[0]
+        assert assignment.id == 7 and assignment.submission_number == 2
+        assert assignment["id"] == 7
+        folder = c.materials.get(3)
+        assert folder.id == 3 and folder.documents[0].name == "Worksheet"
+        assert folder["documents"] == [{"id": 9, "name": "Worksheet"}]

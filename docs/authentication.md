@@ -24,15 +24,11 @@ google-chrome --user-data-dir="$(mktemp -d)" --remote-debugging-address=127.0.0.
 ```python
 from loilonote import LoiLoNote
 
-with LoiLoNote.from_browser("http://127.0.0.1:9222") as loilo:
-    groups = loilo.list_courses()
-    course = next(
-        (course for group in groups for course in group.get("courses", [])), None
-    )
-    if course:
-        notes = loilo.list_notes(course_id=course["course_id"], limit=20)
-        for note in notes.get("notes", []):
-            print(note["name"])
+with LoiLoNote.from_browser("http://127.0.0.1:9222") as client:
+    for course in client.courses.list():
+        print(course.name)
+        for ref in course.notes.iter(max_items=20):
+            print(ref.name)
 ```
 
 ## トークン・Cookie、またはロイロの学校 ID でログイン
@@ -47,8 +43,8 @@ Google / Microsoft でロイロにログイン済みで、Playwright やリモ�
 from loilonote import LoiLoNote
 
 # LOILO_COOKIE は自分の端末で安全に設定する。
-with LoiLoNote.from_cookies() as loilo:
-    courses = loilo.list_courses()
+with LoiLoNote.from_cookies() as client:
+    courses = client.courses.list()
 ```
 
 手元にエクスポート済みのデータがある場合は、Chrome の **Copy as cURL (bash)**（`https://loilonote.app` 宛てで、`-H 'cookie: …'` または `-b '…'` を含むもの）、Cookie-Editor 形式の JSON 配列（文字列またはデコード済みの配列）、Netscape `cookies.txt` の**内容**も渡せます。cURL は実行せず、ファイル名を渡してもライブラリはファイルを読みません。JSON と Netscape では `loilonote.app` / `.loilonote.app` のルートパスにある `connect.sid` だけを取り込みます。エクスポートは他の認証情報を含む場合があるため、可能なら Cookie 1 つを渡す方法を使ってください。
@@ -70,8 +66,8 @@ with LoiLoNote(
         auth_token=os.getenv("LOILO_AUTH_TOKEN"),
         cookie=os.getenv("LOILO_COOKIE"),
     )
-) as loilo:
-    groups = loilo.list_courses()
+) as client:
+    courses = client.courses.list()
 ```
 
 Cookie のみの場合はロイロの初期状態から API トークンを取得します。トークンのみでは Web 同一オリジンの一部 API に必要な Cookie や、補助サービスの接続先がありません。補助接続先を明示する場合は `Session(app_endpoints=...)`、またはログイン済み Chrome を使ってください。401 の場合はブラウザで再認証して新しいクライアントを作ってください。
