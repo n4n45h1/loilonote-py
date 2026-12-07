@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
-from ..errors import ProtocolError
+from ..exceptions import ProtocolError
 from ..models import Identifier
 
 
@@ -62,8 +62,8 @@ def _pages(
         seen.add(cursor)
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class Record(Mapping[str, Any]):
+@dataclass(frozen=True, slots=True)
+class Record:
     """A response object with attribute access and the original fields."""
 
     raw: Mapping[str, Any] = field(repr=False)
@@ -77,11 +77,7 @@ class Record(Mapping[str, Any]):
     def name(self) -> str | None:
         return _name(self.raw)
 
-    def __getitem__(self, key: str) -> Any:
-        return self.raw[key]
 
-    def __iter__(self) -> Iterator[str]:
-        return iter(self.raw)
-
-    def __len__(self) -> int:
-        return len(self.raw)
+def _provided(**kwargs: Any) -> dict[str, Any]:
+    """Omit absent option values so the protocol defaults remain effective."""
+    return {key: value for key, value in kwargs.items() if value is not None}

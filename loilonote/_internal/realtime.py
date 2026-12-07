@@ -8,10 +8,10 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Iterator, Mapping
 from urllib.parse import urlencode
 
-from .errors import ProtocolError, TransportError
+from ..exceptions import ProtocolError, TransportError
 
 if TYPE_CHECKING:
-    from .client import LoiLoNote
+    from .client import APIClient
 
 
 def _private_logger() -> logging.Logger:
@@ -20,7 +20,7 @@ def _private_logger() -> logging.Logger:
 
 @contextmanager
 def _websocket(
-    client: LoiLoNote,
+    client: APIClient,
     service: str,
     path: str,
     timeout: float,
@@ -45,7 +45,7 @@ def _websocket(
         raise TransportError("LoiLo WebSocket request failed") from None
 
 
-def search(client: LoiLoNote, text: str, *, materials: bool, timeout: float) -> Any:
+def search(client: APIClient, text: str, *, materials: bool, timeout: float) -> Any:
     request_id = str(uuid.uuid4())
     message = {"text_query": text, "request_id": request_id}
     path = "/api/documents" if materials else "/api/notes"
@@ -100,7 +100,7 @@ class Notifications:
 
 @contextmanager
 def connect_notifications(
-    client: LoiLoNote, *, timeout: float
+    client: APIClient, *, timeout: float
 ) -> Iterator[Notifications]:
     with _websocket(client, "loilonote-push", "/notification", timeout) as socket:
         yield Notifications(socket)
@@ -108,7 +108,7 @@ def connect_notifications(
 
 @contextmanager
 def connect_share(
-    client: LoiLoNote, scope: str, room: Mapping[str, int | str]
+    client: APIClient, scope: str, room: Mapping[str, int | str]
 ) -> Iterator[Any]:
     room_keys = {"course": "course_id", "note": "note_id"}
     if scope not in room_keys or room.keys() != {room_keys.get(scope)}:

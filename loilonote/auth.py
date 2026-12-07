@@ -11,8 +11,8 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 import httpx
 
-from ._transport import CORE, WEB, Transport, first_party_origin
-from .errors import AuthenticationError, ProtocolError, SessionExpiredError
+from ._internal.transport import CORE, WEB, Transport, first_party_origin
+from .exceptions import AuthenticationError, ProtocolError, SessionExpiredError
 
 _BOOTSTRAP = WEB + "/_/"
 _SESSION_COOKIE = "connect.sid"

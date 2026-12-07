@@ -12,7 +12,7 @@
 
 ## 依存関係
 
-Python 3.10 以上が必要です。GitHub Actions では 3.10〜3.13 をテストします。互換用の requirements ファイルも残しています。
+Python 3.10 以上が必要です。GitHub Actions では 3.10〜3.13 をテストします。
 
 依存関係は `pyproject.toml` で管理し、requirements ファイルは同じ定義を参照します。
 通常のインストールには HTTP 通信用の httpx と、描画・画像処理用の Pillow が含まれます。

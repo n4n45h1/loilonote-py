@@ -3,8 +3,9 @@ from contextlib import contextmanager
 
 import pytest
 
-from loilonote import LoiLoNote, Session, TransportError
-from loilonote import _realtime as realtime
+from loilonote import Session, TransportError
+from loilonote._internal import realtime
+from loilonote._internal.client import APIClient
 
 
 @pytest.mark.parametrize("materials", [False, True])
@@ -36,7 +37,7 @@ def test_search_protocol_uses_request_ids_and_the_correct_response_shape(
         yield Socket()
 
     monkeypatch.setattr(realtime, "_websocket", websocket)
-    with LoiLoNote(Session("unit-token")) as client:
+    with APIClient(Session("unit-token")) as client:
         if materials:
             result = client.search_materials("unit-search")
             assert {key: result[key] for key in expected} == expected
@@ -63,7 +64,7 @@ def test_notifications_use_subscription_messages(monkeypatch):
 
     monkeypatch.setattr(realtime, "_websocket", websocket)
     with (
-        LoiLoNote(Session("unit-token")) as client,
+        APIClient(Session("unit-token")) as client,
         client.connect_notifications() as notifications,
     ):
         notifications.subscribe("/notes/1")
@@ -92,7 +93,7 @@ def test_notification_timeout_can_be_caught_without_leaving_subscription(monkeyp
 
     monkeypatch.setattr(realtime, "_websocket", websocket)
     with (
-        LoiLoNote(Session("unit-token")) as client,
+        APIClient(Session("unit-token")) as client,
         client.connect_notifications() as notifications,
     ):
         with pytest.raises(TransportError, match="receive timed out"):

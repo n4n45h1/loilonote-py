@@ -7,8 +7,8 @@ import re
 import uuid
 import zipfile
 
-from .errors import ProtocolError
-from .models import Upload
+from ..exceptions import ProtocolError
+from ..models import Upload
 
 
 def add_text_card(

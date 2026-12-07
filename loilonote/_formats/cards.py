@@ -5,10 +5,10 @@ import uuid
 from copy import deepcopy
 from typing import Literal
 
-from .client import LoiLoNote
-from .errors import ProtocolError
-from .models import Upload
-from .note_archive import (
+from .._internal.client import APIClient
+from ..exceptions import ProtocolError
+from ..models import Upload
+from .note import (
     _asset_ids,
     _find_card,
     _pack_note,
@@ -147,7 +147,7 @@ def delete_card(
 
 
 def download_card_asset(
-    client: LoiLoNote,
+    client: APIClient,
     archive: bytes,
     card_id: str,
     *,
@@ -165,7 +165,7 @@ def download_card_asset(
     return client.download_asset(asset_id)
 
 
-def export_note_archive(client: LoiLoNote, note_id: str | int) -> bytes:
+def export_note_archive(client: APIClient, note_id: str | int) -> bytes:
     """Export a private note with its assets, not a rendered PDF or image."""
     _, _, _, _, assets = _read_note(client.download_note(note_id))
     return client.export_note(note_id, assets=assets)

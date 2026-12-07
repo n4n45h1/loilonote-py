@@ -3,7 +3,7 @@
 import argparse
 from pathlib import Path
 
-from loilonote import render_note
+from loilonote.rendering import render_note
 
 
 def main() -> None:

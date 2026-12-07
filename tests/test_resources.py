@@ -7,15 +7,15 @@ import httpx
 import pytest
 
 from loilonote import (
-    EditorIdentity,
+    Editor,
     LoiLoNote,
+    Note,
     NoteConflictError,
-    NoteDocument,
     NoteHeaders,
-    Notes,
     ProtocolError,
     Session,
 )
+from loilonote.resources import Notes
 
 
 def archive():
@@ -78,28 +78,28 @@ def test_assignments_pagination():
         )
 
     with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
-        assert c.assignments.list(42) == [{"id": 1}, {"id": 2}]
+        assert [item.id for item in c.assignments.list(42)] == [1, 2]
 
 
 def editable():
     client = Mock()
     client.get_note_headers.return_value = NoteHeaders(4, 99, "other-device")
     client.upload_note.return_value = {"ok": True}
-    note = NoteDocument(
+    note = Note(
         client,
         42,
-        archive(),
+        archive=archive(),
         course_id="self-study",
-        editor=EditorIdentity(2, "Own User", "own-device"),
+        editor=Editor(2, "Own User", "own-device"),
     )
     return client, note
 
 
 def test_edits_are_local_and_save_as_one_revision():
     client, note = editable()
-    first = note.add_text("One")
-    note.add_text("Two")
-    note.edit_card(first.id, background_color="#FFB3DDFC")
+    first = note.cards.add_text("One")
+    note.cards.add_text("Two")
+    note.cards.edit(first.id, background_color="#FFB3DDFC")
     assert note.text == "One\n\nTwo"
     assert note.version == 4 and note.dirty
     assert client.mock_calls == []
@@ -121,7 +121,7 @@ def test_edits_are_local_and_save_as_one_revision():
 
 def test_changed_or_missing_revision_prevents_write():
     client, note = editable()
-    note.add_text("Local")
+    note.cards.add_text("Local")
     client.get_note_headers.return_value = NoteHeaders(5, 2, "device")
     with pytest.raises(NoteConflictError):
         note.save()
@@ -134,19 +134,19 @@ def test_changed_or_missing_revision_prevents_write():
 
 def test_discard_and_explicit_editor():
     client, note = editable()
-    note.add_text("Local")
+    note.cards.add_text("Local")
     note.discard()
     assert not note.dirty and not note.cards
     assert note.save() is None
     assert client.mock_calls == []
-    readonly = NoteDocument(client, 42, archive())
-    with pytest.raises(ValueError, match="EditorIdentity"):
-        readonly.add_text("Not allowed")
+    readonly = Note(client, 42, archive=archive())
+    with pytest.raises(ValueError, match="Editor"):
+        readonly.cards.add_text("Not allowed")
 
 
 def test_failed_upload_keeps_pending_changes():
     client, note = editable()
-    note.add_text("Local")
+    note.cards.add_text("Local")
     client.upload_note.side_effect = RuntimeError("upload failed")
     with pytest.raises(RuntimeError, match="upload failed"):
         note.save()
@@ -160,7 +160,7 @@ def test_read_document_from_real_client_and_render_offline():
 
     with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
         note = c.notes.get(42, course_id="self-study")
-        assert note.cards == ()
+        assert not note.cards
         assert note.render().size == (1, 1)
 
 
@@ -176,11 +176,11 @@ def test_card_collection_and_duplicate():
     assert copy.text == first.text
     assert len(cards) == 2
     cards.delete(first.id)
-    assert cards.list() == [copy]
+    assert [card.id for card in cards.list()] == [copy.id]
     assert client.mock_calls == []
 
 
-def test_note_ref_supplies_metadata_without_extra_request():
+def test_note_list_supplies_metadata_without_extra_request():
     def handler(request):
         if request.url.path == "/api/notes/v2":
             return httpx.Response(200, json={"notes": [{"id": 42, "name": "Memo"}]})
@@ -188,15 +188,16 @@ def test_note_ref_supplies_metadata_without_extra_request():
         return httpx.Response(200, content=archive())
 
     with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
-        note = c.notes.list()[0].open()
+        note = c.notes.list()[0]
         assert note.name == "Memo"
         assert note.raw["id"] == 42
+        assert not note.cards
 
 
 def test_note_metadata_is_lazy():
     client = Mock()
     client.get_note_info.return_value = {"id": 42, "name": "Memo"}
-    note = NoteDocument(client, 42, archive())
+    note = Note(client, 42, archive=archive())
     assert client.mock_calls == []
     assert note.name == "Memo"
     assert note.raw["id"] == 42
@@ -228,7 +229,48 @@ def test_resource_records_and_scoped_assignments():
     with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
         assignment = c.courses.list()[0].assignments.list()[0]
         assert assignment.id == 7 and assignment.submission_number == 2
-        assert assignment["id"] == 7
+        assert assignment.raw["id"] == 7
         folder = c.materials.get(3)
         assert folder.id == 3 and folder.documents[0].name == "Worksheet"
-        assert folder["documents"] == [{"id": 9, "name": "Worksheet"}]
+        assert folder.raw["documents"] == [{"id": 9, "name": "Worksheet"}]
+
+
+def test_public_client_exposes_only_resource_methods():
+    with LoiLoNote(Session("unit-token")) as client:
+        assert not hasattr(client, "list_courses")
+        assert not hasattr(client, "upload_note")
+        assert not hasattr(client, "download_asset")
+        assert not hasattr(client, "connect_notifications")
+        assert callable(client.courses.list)
+        assert callable(client.notes.get)
+        assert callable(client.assets.download)
+        assert callable(client.notifications.connect)
+
+
+def test_editor_is_configured_once_for_course_notes():
+    def handler(request):
+        if request.url.path == "/api/courses/42":
+            return httpx.Response(200, json={"course_id": 42, "name": "Math"})
+        if request.url.path == "/api/notes/v2":
+            return httpx.Response(200, json={"notes": [{"id": 9, "name": "Memo"}]})
+        assert request.url.path == "/api/notes/9"
+        return httpx.Response(200, content=archive())
+
+    editor = Editor(2, "Own User", "own-device")
+    with LoiLoNote(
+        Session("unit-token"), editor=editor, transport=httpx.MockTransport(handler)
+    ) as client:
+        note = client.courses.get(42).notes.list()[0]
+        assert isinstance(note, Note)
+        assert note.cards.add_text("Local").text == "Local"
+        assert note.dirty and note.course_id == 42
+
+
+def test_generated_resource_routes_preserve_defaults_and_arguments():
+    def handler(request):
+        assert request.url.path == "/api/courses/attributes"
+        assert request.url.params["ids"] == "[42,43]"
+        return httpx.Response(200, json={"status": []})
+
+    with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
+        assert c.courses.attributes(ids=[42, 43]) == {"status": []}
