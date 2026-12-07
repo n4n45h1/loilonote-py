@@ -6,19 +6,18 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Generic, Mapping, TypeVar, overload
 from urllib.parse import quote
 
+from ..models import Identifier, Upload
 from .models import (
-    CourseGroup,
-    Identifier,
-    MaterialFolder,
-    NotePage,
-    SharedNotePage,
-    SubmissionPage,
-    TimelinePage,
-    Upload,
+    CourseGroupPayload,
+    MaterialFolderPayload,
+    NotePagePayload,
+    SharedNotePagePayload,
+    SubmissionPagePayload,
+    TimelinePagePayload,
 )
 
 if TYPE_CHECKING:
-    from .client import LoiLoNote
+    from .client import APIClient
 
 T = TypeVar("T")
 _FIELDS = re.compile(r"{(\w+)}")
@@ -59,10 +58,10 @@ class Operation(Generic[T]):
 
     @overload
     def __get__(
-        self, client: LoiLoNote, owner: type | None = None
+        self, client: APIClient, owner: type | None = None
     ) -> Callable[..., T]: ...
 
-    def __get__(self, client: LoiLoNote | None, owner: type | None = None):
+    def __get__(self, client: APIClient | None, owner: type | None = None):
         if client is None:
             return self
         labels = _FIELDS.findall(self.route)
@@ -185,7 +184,7 @@ def op(method: str, path: str, **options: Any) -> Operation[Any]:
 class Operations:
     """Public endpoint methods and their on-wire field names."""
 
-    list_courses: Operation[list[CourseGroup]] = op(
+    list_courses: Operation[list[CourseGroupPayload]] = op(
         "GET", "/courses/v3", query="all", verified=True
     )
     list_closed_years = op("GET", "/courses/ended", verified=True)
@@ -222,14 +221,14 @@ class Operations:
     join_subject = op("POST", "/subjects/{subject_id}/join")
     leave_subject = op("POST", "/subjects/{subject_id}/leave")
 
-    list_notes: Operation[NotePage] = op(
+    list_notes: Operation[NotePagePayload] = op(
         "GET",
         "/notes/v2",
         query="!course_id next_page_key limit order_by",
         defaults={"order_by": "update_time_asc"},
         verified=True,
     )
-    list_shared_notes: Operation[SharedNotePage] = op(
+    list_shared_notes: Operation[SharedNotePagePayload] = op(
         "GET",
         "/notes/shared/v3",
         query="!course_id next_page_key limit order_by",
@@ -405,7 +404,7 @@ class Operations:
         query="next_page_key",
         verified=True,
     )
-    get_material_folder: Operation[MaterialFolder] = op(
+    get_material_folder: Operation[MaterialFolderPayload] = op(
         "GET",
         "/document_groups/{group_id}/contents",
         verified=True,
@@ -572,7 +571,7 @@ class Operations:
         encoding="json",
     )
 
-    list_timeline: Operation[TimelinePage] = op(
+    list_timeline: Operation[TimelinePagePayload] = op(
         "GET",
         "/courses/{course_id}/timeline_entries",
         query="count before after omit_submission_related",
@@ -617,7 +616,7 @@ class Operations:
     delete_timeline_entry = op(
         "DELETE", "/courses/{course_id}/timeline_entries/{entry_id}"
     )
-    list_submissions: Operation[SubmissionPage] = op(
+    list_submissions: Operation[SubmissionPagePayload] = op(
         "GET",
         "/courses/{course_id}/submissions/v2",
         query="next_page_key limit",

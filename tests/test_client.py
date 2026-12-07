@@ -9,7 +9,6 @@ from loilonote import (
     APIError,
     AuthenticationError,
     ForbiddenError,
-    LoiLoNote,
     ProtocolError,
     RateLimitError,
     Session,
@@ -17,6 +16,7 @@ from loilonote import (
     UnauthorizedError,
     Upload,
 )
+from loilonote._internal.client import APIClient
 
 TOKEN = "unit-token"
 
@@ -29,7 +29,7 @@ def test_get_courses_attributes_sends_one_json_array_query_parameter(ids):
         assert request.url.params.get_list("ids") == ["[42,43]"]
         return httpx.Response(200, json={"courses": [], "extra": True})
 
-    with LoiLoNote(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
         assert client.get_courses_attributes(ids=ids)["extra"]
 
 
@@ -46,7 +46,7 @@ def test_screen_sharing_state_distinguishes_inactive_from_errors():
         assert request.url.path == "/api/courses/1/screen_sharing/missing/ready"
         return httpx.Response(404)
 
-    with LoiLoNote(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
         assert client.get_screen_sharing_state(1) is None
         assert client.get_screen_sharing_state(2) == {"type": "start"}
         with pytest.raises(ForbiddenError):
@@ -85,7 +85,7 @@ def test_core_read_query_defaults_and_preserves_extra_response_fields():
         return httpx.Response(200, json={"notes": [{"name": "Test"}], "other": True})
 
     session = Session(auth_token=TOKEN, cookie="connect.sid=unit-cookie")
-    with LoiLoNote(session, transport=httpx.MockTransport(handler)) as client:
+    with APIClient(session, transport=httpx.MockTransport(handler)) as client:
         assert client.list_notes(course_id=42, limit=1, next_page_key="cursor")["other"]
         assert "Live read verified" in client.list_notes.__doc__
 
@@ -132,7 +132,7 @@ def test_auth_token_placement_and_body(method, path, placement):
             assert "auth_token" not in request.url.params
         return httpx.Response(200, json={})
 
-    with LoiLoNote(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session(TOKEN), transport=httpx.MockTransport(handler)) as client:
         calls = {
             "rename_document": lambda: client.rename_document(9, name="Renamed"),
             "add_note_permissions": lambda: client.add_note_permissions(
@@ -173,7 +173,7 @@ def test_cookie_bootstrap_and_same_origin_cookie_routing():
         )
         return httpx.Response(200, json=[])
 
-    with LoiLoNote(
+    with APIClient(
         Session(cookie="connect.sid=unit-cookie"),
         transport=httpx.MockTransport(handler),
     ) as client:
@@ -244,7 +244,7 @@ def test_from_cookies_bootstraps_once_without_forwarding_other_cookies(
             return httpx.Response(200, content=b"note")
         return httpx.Response(200, json=[])
 
-    with LoiLoNote.from_cookies(
+    with APIClient.from_cookies(
         cookies, transport=httpx.MockTransport(handler)
     ) as client:
         assert client.list_courses() == []
@@ -277,7 +277,7 @@ def test_from_cookies_bootstraps_once_without_forwarding_other_cookies(
 )
 def test_from_cookies_rejects_invalid_input_without_echoing_values(cookies, message):
     with pytest.raises(AuthenticationError, match=message) as error:
-        LoiLoNote.from_cookies(cookies)
+        APIClient.from_cookies(cookies)
     assert "secret" not in str(error.value)
 
 
@@ -286,7 +286,7 @@ def test_from_cookies_reports_login_redirect_without_following_it():
         assert request.url.path == "/_/"
         return httpx.Response(303, headers={"Location": "/login?backTo=%2F"})
 
-    with LoiLoNote.from_cookies(
+    with APIClient.from_cookies(
         "connect.sid=unit-cookie", transport=httpx.MockTransport(handler)
     ) as client:
         with pytest.raises(SessionExpiredError, match="requires a new login"):
@@ -318,7 +318,7 @@ def test_cookie_bootstrap_preserves_explicit_auxiliary_endpoints():
         cookie="connect.sid=unit-cookie",
         app_endpoints={"loilonote-attendance": "https://attendance.loilonote.app"},
     )
-    with LoiLoNote(session, transport=httpx.MockTransport(handler)) as client:
+    with APIClient(session, transport=httpx.MockTransport(handler)) as client:
         assert client.get_attendance_cover(9) == {"title": "Example"}
         assert client.app_endpoints["loilonote-quiz"] == "https://quiz.loilonote.app"
 
@@ -354,7 +354,7 @@ def test_native_login_round_trip_uses_csrf_and_rotated_cookie():
         assert request.url.params["auth_token"] == TOKEN
         return httpx.Response(200, json=[])
 
-    with LoiLoNote.from_native_login(
+    with APIClient.from_native_login(
         "school", "user", "unit-password", transport=httpx.MockTransport(handler)
     ) as client:
         assert client.list_courses() == []
@@ -387,7 +387,7 @@ def test_aux_app_authentication_keeps_tokens_partitioned_and_reuses_live_token()
     session = Session(
         TOKEN, app_endpoints={"loilonote-quiz": "https://quiz.loilonote.app"}
     )
-    with LoiLoNote(session, transport=httpx.MockTransport(handler)) as client:
+    with APIClient(session, transport=httpx.MockTransport(handler)) as client:
         assert client.get_quiz_cover(1) == {"title": "Example"}
         assert client.get_quiz_cover(2) == {"title": "Example"}
     assert len(requests) == 3
@@ -409,7 +409,7 @@ def test_binary_redirect_does_not_forward_credentials_and_parses_revision():
         )
         return httpx.Response(200, content=b"archive")
 
-    with LoiLoNote(
+    with APIClient(
         Session(TOKEN, cookie="connect.sid=unit-cookie"),
         transport=httpx.MockTransport(handler),
     ) as client:
@@ -426,7 +426,7 @@ def test_http_errors_omit_payload_and_tokens(status, error):
         lambda _: httpx.Response(status, text="unit-private-response")
     )
     with (
-        LoiLoNote(Session(TOKEN), transport=transport) as client,
+        APIClient(Session(TOKEN), transport=transport) as client,
         pytest.raises(error) as raised,
     ):
         client.get_user(1234)
@@ -438,7 +438,7 @@ def test_notes_head_and_protocol_validation():
     transport = httpx.MockTransport(
         lambda _: httpx.Response(200, headers={"LoiLo-Note-Version": "42"})
     )
-    with LoiLoNote(Session(TOKEN), transport=transport) as client:
+    with APIClient(Session(TOKEN), transport=transport) as client:
         assert client.get_note_headers(10).version == 42
         with pytest.raises(ProtocolError):
             client.list_courses()
@@ -453,6 +453,6 @@ def test_rejects_untrusted_origin_and_does_not_display_token():
     with pytest.raises(ValueError, match="first-party"):
         Session(TOKEN, api_origin="https://n.loilo.tv.example.com")
     with pytest.raises(ValueError, match="local"):
-        LoiLoNote.from_browser("http://example.com:9222")
+        APIClient.from_browser("http://example.com:9222")
     with pytest.raises(AuthenticationError):
         Session()

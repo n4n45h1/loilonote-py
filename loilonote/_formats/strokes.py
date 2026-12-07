@@ -13,10 +13,10 @@ from typing import Literal
 
 from PIL import Image, ImageDraw
 
-from .client import LoiLoNote
-from .errors import ProtocolError
-from .models import Upload
-from .note_archive import (
+from .._internal.client import APIClient
+from ..exceptions import ProtocolError
+from ..models import Upload
+from .note import (
     _argb,
     _asset_ids,
     _find_card,
@@ -29,7 +29,7 @@ _FULL_RECT = {"x": 0, "y": 0, "width": 1, "height": 1}
 
 
 def add_stroke(
-    client: LoiLoNote,
+    client: APIClient,
     archive: bytes,
     card_id: str,
     points: Iterable[tuple[float, float] | tuple[float, float, float]],

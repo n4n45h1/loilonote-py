@@ -8,7 +8,9 @@ import httpx
 import pytest
 from PIL import Image
 
-from loilonote import LoiLoNote, ProtocolError, Session, add_stroke
+from loilonote import ProtocolError, Session
+from loilonote._formats.strokes import add_stroke
+from loilonote._internal.client import APIClient
 
 
 def make_note(**extra_members):
@@ -75,7 +77,7 @@ def test_add_stroke_creates_and_replaces_asset_without_dropping_ink():
 
     source = make_note()
     updater = {"updater_id": 2, "device_id": "device"}
-    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session("test"), transport=httpx.MockTransport(handler)) as client:
         first, version, assets = add_stroke(
             client, source, "card", [(100, 100), (500, 100)], "#FF0000FF", 12, **updater
         )
@@ -139,7 +141,7 @@ def test_add_stroke_rejects_invalid_inputs_before_requests(
     def handler(request):
         pytest.fail("Invalid input must not make a request")
 
-    with LoiLoNote(Session("test"), transport=httpx.MockTransport(handler)) as client:
+    with APIClient(Session("test"), transport=httpx.MockTransport(handler)) as client:
         with pytest.raises(expected):
             add_stroke(
                 client,

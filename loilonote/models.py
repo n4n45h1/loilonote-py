@@ -1,82 +1,29 @@
+"""Shared value objects for the SDK."""
+
 from dataclasses import dataclass, field
-from typing import Any, TypedDict
+from typing import TypeAlias, Union
 
-JSON = Any
-Identifier = int | str
-
-
-class Course(TypedDict, total=False):
-    course_id: int
-    name: str
-    subject_id: int
-    course_root_document_group_id: int
-    subject_root_document_group_id: int
-    in_charge: bool
-    course_start_at: str
-    course_finish_at: str
-    is_private: bool
-    is_authorized: bool
+Identifier: TypeAlias = int | str
+JSONValue: TypeAlias = Union[
+    None, bool, int, float, str, list["JSONValue"], dict[str, "JSONValue"]
+]
 
 
-class CourseGroup(TypedDict, total=False):
-    user_group_id: int
-    user_group_name: str
-    user_group_start_at: str
-    user_group_finish_at: str
-    courses: list[Course]
+@dataclass(frozen=True, slots=True)
+class Editor:
+    """Identity of the authenticated user, supplied once for note editing."""
 
-
-class Note(TypedDict, total=False):
-    id: int
-    name: str
     user_id: int
-    version: int
-    last_device_id: str
-    created_at: str
-    updated_at: str
-    viewer_permission: str
-    is_shared: bool
+    display_name: str
+    device_id: str = field(repr=False)
 
-
-class NotePage(TypedDict, total=False):
-    notes: list[Note]
-    next_page_key: str | None
-
-
-class SharedNotePage(TypedDict, total=False):
-    entities: list[dict[str, JSON]]
-    next_page_key: str | None
-
-
-class TimelineEntry(TypedDict, total=False):
-    type: str
-    timestamp: str | int
-    share: dict[str, JSON]
-    reply: dict[str, JSON]
-    assignment: dict[str, JSON]
-    submission: dict[str, JSON]
-
-
-class TimelinePage(TypedDict, total=False):
-    entries: list[TimelineEntry]
-    read_position: int
-
-
-class SubmissionPage(TypedDict, total=False):
-    submissions: list[dict[str, JSON]]
-    next_page_key: str | None
-
-
-class MaterialFolder(TypedDict, total=False):
-    id: int
-    name: str | None
-    parent_id: int | None
-    root_id: int
-    root_group_type: int
-    trash: bool
-    ancestor_trash: bool
-    documents: list[dict[str, JSON]]
-    subfolders: list[dict[str, JSON]]
+    def __post_init__(self) -> None:
+        if type(self.user_id) is not int or self.user_id <= 0:
+            raise ValueError("Editor user_id must be a positive integer")
+        if not isinstance(self.display_name, str) or not self.display_name.strip():
+            raise ValueError("Editor display_name must not be blank")
+        if not isinstance(self.device_id, str) or not self.device_id.strip():
+            raise ValueError("Editor device_id must not be blank")
 
 
 @dataclass(frozen=True, slots=True)

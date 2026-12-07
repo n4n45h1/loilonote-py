@@ -12,10 +12,10 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from .client import LoiLoNote
-from .errors import APIError
-from .handwriting import _read_drawing
-from .note_archive import _read_note
+from .._formats.note import _read_note
+from .._formats.strokes import _read_drawing
+from .._internal.client import APIClient
+from ..exceptions import APIError
 
 _RESAMPLE = Image.Resampling.LANCZOS
 
@@ -23,7 +23,7 @@ _RESAMPLE = Image.Resampling.LANCZOS
 def render_card(
     archive: bytes,
     card_id: str,
-    client: LoiLoNote | None = None,
+    client: APIClient | None = None,
     *,
     assets: Mapping[str, bytes] | None = None,
     font_path: str | Path | None = None,
@@ -36,7 +36,7 @@ def render_card(
 
 def render_note(
     archive: bytes,
-    client: LoiLoNote | None = None,
+    client: APIClient | None = None,
     *,
     assets: Mapping[str, bytes] | None = None,
     font_path: str | Path | None = None,
@@ -49,7 +49,7 @@ def render_note(
 
 def render_note_pdf(
     archive: bytes,
-    client: LoiLoNote | None = None,
+    client: APIClient | None = None,
     *,
     card_ids: Iterable[str] | None = None,
     assets: Mapping[str, bytes] | None = None,

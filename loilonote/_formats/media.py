@@ -7,11 +7,11 @@ from typing import Literal
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .card_operations import _Cards, _Revision, add_asset_card
-from .client import LoiLoNote
-from .errors import ProtocolError
-from .handwriting import _png, _upload_file
-from .note_archive import (
+from .cards import _Cards, _Revision, add_asset_card
+from .._internal.client import APIClient
+from ..exceptions import ProtocolError
+from .strokes import _png, _upload_file
+from .note import (
     _asset_ids,
     _find_card,
     _pack_note,
@@ -24,7 +24,7 @@ _PCM_SUBFORMAT = bytes.fromhex("0100000000001000800000aa00389b71")
 
 
 def add_photo_card(
-    client: LoiLoNote,
+    client: APIClient,
     archive: bytes,
     image: bytes,
     *,
@@ -77,7 +77,7 @@ def add_photo_card(
 
 
 def add_card_recording(
-    client: LoiLoNote,
+    client: APIClient,
     archive: bytes,
     card_id: str,
     audio: bytes,
@@ -131,7 +131,7 @@ def add_card_recording(
 
 
 def add_quiz_card(
-    client: LoiLoNote,
+    client: APIClient,
     archive: bytes,
     quiz_id: str,
     *,
