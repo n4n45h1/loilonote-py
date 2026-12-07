@@ -9,6 +9,7 @@ from .._internal.client import APIClient
 from ..models import Identifier, JSONValue, Upload
 from ._common import Record, _pages, _provided
 
+
 class Assignment(Record):
     __slots__ = ()
 

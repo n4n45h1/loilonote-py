@@ -9,6 +9,7 @@ from ..exceptions import ProtocolError
 from ..models import Identifier, JSONValue
 from ._common import Record, _object, _provided
 
+
 class MaterialDocument(Record):
     __slots__ = ()
 

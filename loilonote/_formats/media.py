@@ -7,10 +7,9 @@ from typing import Literal
 
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from .cards import _Cards, _Revision, add_asset_card
 from .._internal.client import APIClient
 from ..exceptions import ProtocolError
-from .strokes import _png, _upload_file
+from .cards import _Cards, _Revision, add_asset_card
 from .note import (
     _asset_ids,
     _find_card,
@@ -19,6 +18,7 @@ from .note import (
     _read_note,
     _validate_updater,
 )
+from .strokes import _png, _upload_file
 
 _PCM_SUBFORMAT = bytes.fromhex("0100000000001000800000aa00389b71")
 

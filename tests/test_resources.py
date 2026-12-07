@@ -9,8 +9,8 @@ import pytest
 from loilonote import (
     Editor,
     LoiLoNote,
-    NoteConflictError,
     Note,
+    NoteConflictError,
     NoteHeaders,
     ProtocolError,
     Session,

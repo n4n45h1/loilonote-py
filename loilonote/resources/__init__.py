@@ -8,7 +8,12 @@ from .cards import Card, Cards
 from .courses import Course, Courses
 from .documents import Documents
 from .groups import Groups
-from .materials import MaterialDocument, MaterialFolder, MaterialSearchResults, Materials
+from .materials import (
+    MaterialDocument,
+    MaterialFolder,
+    Materials,
+    MaterialSearchResults,
+)
 from .note_groups import NoteGroups
 from .notes import Note, Notes, NoteSearchHit
 from .notifications import Notifications

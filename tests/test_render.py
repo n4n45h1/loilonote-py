@@ -7,7 +7,7 @@ from base64 import b64encode
 
 from PIL import Image
 
-from loilonote.rendering import render_card, render_note, render_note_pdf
+from loilonote.rendering import _renderer, render_card, render_note, render_note_pdf
 
 
 def _zip(**entries):
@@ -140,7 +140,7 @@ def test_render_photo_uses_exif_and_pdf_card_uses_thumbnail():
     assert actual.getpixel((5, 5)) == (0, 0, 0, 255)
     assert actual.getpixel((50, 15))[2] > 240
     assert actual.getpixel((50, 85))[0] > 240
-    assert render_card(note, "d", Assets(), max_size=100).getpixel((55, 55)) == (
+    assert _renderer.render_card(note, "d", Assets(), max_size=100).getpixel((55, 55)) == (
         0,
         255,
         0,
