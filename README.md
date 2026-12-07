@@ -42,7 +42,7 @@ Google / Microsoft ログイン済みの Chrome を利用する方法もあり�
 
 - [インストール・依存関係](docs/getting-started.md)
 - [認証ガイド](docs/authentication.md)
-- [高水準 SDK（v0.2）](docs/high-level.md)
+- [SDK ガイド](docs/sdk.md)
 - [基本的な使い方](docs/usage.md)
 - [API リファレンス](docs/api-reference.md)
 - [ノート・カード編集](docs/note-editing.md)

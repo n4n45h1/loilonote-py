@@ -1,4 +1,4 @@
-"""High-level resources backed by the existing synchronous client."""
+"""Resource interfaces for the synchronous client."""
 
 from __future__ import annotations
 
