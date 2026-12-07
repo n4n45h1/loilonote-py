@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, overload
 
 from PIL.Image import Image
 
@@ -18,7 +19,7 @@ from .card_operations import (
 from .errors import NoteConflictError, ProtocolError
 from .models import Identifier, Upload
 from .note_archive import _pack_note, _read_note, add_text_card, edit_card
-from .render import render_note, render_note_pdf
+from .render import render_card, render_note, render_note_pdf
 
 if TYPE_CHECKING:
     from .client import LoiLoNote
@@ -50,6 +51,104 @@ class Card:
     text: str | None = field(repr=False)
 
 
+class Cards(Sequence[Card]):
+    """Live view of a note's cards. Mutations are local until note.save()."""
+
+    def __init__(self, document: NoteDocument) -> None:
+        self._document = document
+
+    def list(self) -> list[Card]:
+        return list(self._document._card_snapshots())
+
+    def get(self, card_id: str) -> Card:
+        for card in self:
+            if card.id == card_id:
+                return card
+        raise KeyError(card_id)
+
+    def __len__(self) -> int:
+        return len(self._document._card_snapshots())
+
+    def __iter__(self) -> Iterator[Card]:
+        return iter(self._document._card_snapshots())
+
+    @overload
+    def __getitem__(self, index: int) -> Card: ...
+
+    @overload
+    def __getitem__(self, index: slice) -> tuple[Card, ...]: ...
+
+    def __getitem__(self, index: int | slice) -> Card | tuple[Card, ...]:
+        return self._document._card_snapshots()[index]
+
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, (Cards, tuple, list)):
+            return tuple(self) == tuple(other)
+        return NotImplemented
+
+    def add_text(
+        self,
+        text: str,
+        *,
+        position: tuple[float, float] | None = None,
+        font_size: float = 30,
+        text_color: str = "#FF000000",
+    ) -> Card:
+        return self._document.add_text(
+            text, position=position, font_size=font_size, text_color=text_color
+        )
+
+    def edit(
+        self,
+        card_id: str,
+        *,
+        background_color: str | None = None,
+        position: tuple[float, float] | None = None,
+    ) -> Card:
+        self._document.edit_card(
+            card_id, background_color=background_color, position=position
+        )
+        return self.get(card_id)
+
+    def connect(self, from_id: str, to_id: str) -> None:
+        self._document.connect(from_id, to_id)
+
+    def disconnect(self, from_id: str, to_id: str) -> None:
+        self._document.disconnect(from_id, to_id)
+
+    def nest(
+        self,
+        card_id: str,
+        parent_id: str | None,
+        *,
+        position: tuple[float, float] | None = None,
+        scale: float = 1,
+    ) -> None:
+        self._document.nest(card_id, parent_id, position=position, scale=scale)
+
+    def duplicate(self, card_id: str, *, position: tuple[float, float]) -> Card:
+        return self._document.duplicate(card_id, position=position)
+
+    def delete(self, card_id: str) -> None:
+        self._document.delete(card_id)
+
+    def render(
+        self,
+        card_id: str,
+        *,
+        fetch_assets: bool = False,
+        font_path: str | Path | None = None,
+        max_size: int = 1024,
+    ) -> Image:
+        return render_card(
+            self._document.archive,
+            card_id,
+            self._document._client if fetch_assets else None,
+            font_path=font_path,
+            max_size=max_size,
+        )
+
+
 class NoteDocument:
     """Local editable snapshot of a supported private note.
 
@@ -65,12 +164,14 @@ class NoteDocument:
         *,
         course_id: Identifier | None = None,
         editor: EditorIdentity | None = None,
+        metadata: Mapping[str, Any] | None = None,
     ) -> None:
         _, _, _, self._base_version, _ = _read_note(archive)
         self._client = client
         self.id = note_id
         self.course_id = course_id
         self._editor = editor
+        self._metadata = dict(metadata) if metadata is not None else None
         self._saved = archive
         self._archive = archive
         self._pending: tuple[Upload, int, list[str]] | None = None
@@ -90,7 +191,25 @@ class NoteDocument:
         return self._pending is not None
 
     @property
-    def cards(self) -> tuple[Card, ...]:
+    def raw(self) -> Mapping[str, Any]:
+        """Note metadata, fetched lazily if not supplied by the listing."""
+        if self._metadata is None:
+            raw = self._client.get_note_info(self.id)
+            if not isinstance(raw, dict):
+                raise ProtocolError("Expected note metadata")
+            self._metadata = raw
+        return self._metadata
+
+    @property
+    def name(self) -> str | None:
+        value = self.raw.get("name")
+        return value if isinstance(value, str) else None
+
+    @property
+    def cards(self) -> Cards:
+        return Cards(self)
+
+    def _card_snapshots(self) -> tuple[Card, ...]:
         _, body, _, _, _ = _read_note(self._archive)
         result = []
         for frame in body["data"]["frames"]:
@@ -221,17 +340,30 @@ class NoteDocument:
             )
         )
 
-    def duplicate(self, card_id: str, *, position: tuple[float, float]) -> None:
+    def duplicate(self, card_id: str, *, position: tuple[float, float]) -> Card:
         editor = self._identity()
-        self._apply(
-            duplicate_card(
-                self._archive,
-                card_id,
-                updater_id=editor.user_id,
-                device_id=editor.device_id,
-                position=position,
-            )
+        before = {card.id for card in self.cards}
+        revision = duplicate_card(
+            self._archive,
+            card_id,
+            updater_id=editor.user_id,
+            device_id=editor.device_id,
+            position=position,
         )
+        _, body, _, _, _ = _read_note(revision[0].content)
+
+        def new_roots(nodes: list[dict[str, Any]]) -> Iterator[str]:
+            for node in nodes:
+                if node["id"] not in before:
+                    yield node["id"]
+                else:
+                    yield from new_roots(node.get("children", []))
+
+        roots = list(new_roots(body["data"]["tree_states"]))
+        if len(roots) != 1:
+            raise ProtocolError("Could not identify the duplicated card")
+        self._apply(revision)
+        return self.cards.get(roots[0])
 
     def delete(self, card_id: str) -> None:
         """Remove a card and its descendants locally."""
@@ -297,6 +429,7 @@ class NoteDocument:
     def pdf(
         self,
         *,
+        card_ids: Iterable[str] | None = None,
         fetch_assets: bool = False,
         font_path: str | Path | None = None,
         max_size: int = 1024,
@@ -304,6 +437,7 @@ class NoteDocument:
         return render_note_pdf(
             self._archive,
             self._client if fetch_assets else None,
+            card_ids=card_ids,
             font_path=font_path,
             max_size=max_size,
         )

@@ -1,25 +1,58 @@
 # 基本的な使い方
 
-[インストール](getting-started.md) と [認証](authentication.md) を済ませてください。まずは読み取り操作から試してください。
+[インストール](getting-started.md) と [認証](authentication.md) を済ませてから、同期クライアントを使います。
 
-## 対応機能
+## 授業とノート
 
-| 機能 | メソッド例 |
-| --- | --- |
-| 授業・グループ | `list_courses`, `get_course`, `list_closed_courses` |
-| 個人／共有ノート、履歴、フォルダ | `list_notes`, `list_shared_notes`, `download_note`, `list_note_snapshot_history` |
-| 資料箱・添付 | `get_material_folder`, `download_document`, `download_asset` |
-| タイムライン・送信 | `list_timeline`, `list_send_reservations`, `send_document` |
-| 提出箱・提出 | `list_submissions`, `list_submission_answers`, `submit_document` |
-| 画面共有・通知 | `get_screen_sharing_state`, `list_mobile_pushes`, `connect_notifications` |
-| 検索・共同編集・小テスト・出席 | `search_notes`, `search_materials`, `connect_share`, `get_quiz_cover`, `get_attendance_cover` |
+```python
+from loilonote import LoiLoNote
 
-個別メソッドと入力フィールドは [API リファレンス](api-reference.md)（[エンドポイント定義](../loilonote/_operations.py)） または `help(loilo.list_notes)` を参照してください。パスの ID は位置引数またはキーワード引数、クエリやボディはキーワード引数です。バイナリ入力には `Upload(filename, content, content_type)` または `bytes`、ダウンロードには `bytes`（一部でリビジョン付き `Download`）を使います。既知のレスポンスには型を付け、その他は JSON をそのまま返します。ページングは応答に `next_page_key` があれば、次の呼び出しで同じ引数名で渡します。
+with LoiLoNote.from_cookies() as client:
+    for course in client.courses.list():
+        print(course.id, course.name)
+        for ref in course.notes.iter(max_items=10):
+            print(ref.id, ref.name)
+            note = ref.open()
+            print(note.text)
+```
 
-書き込みメソッドはサーバーのデータを変更します。自分が操作を許可されたデータにだけ利用してください。
+一覧はメタデータを返し、ノート本体は open() または get() で取得します。list() はリスト、iter() は遅延イテレータです。ノートと提出箱は自動ページングします。大きな一覧には max_items を指定してください。
 
-個人ノートのカードの追加・連結・複製・削除・入れ子、背景色・移動・手書き、添付素材の取得には、[ノート編集](note-editing.md) と [ファイル形式](file-formats.md) を参照してください。ノートの ZIP 書き出しと、Web 版のカード PDF／画像書き出しは別機能です。
+自主学習ノートは `client.notes.list()`、授業内の個人ノートは `client.notes.list(course_id)` で取得します。ID を指定した `client.notes.get(note_id)` は通常の個人ノートを開きます。ID による読み取りは授業の指定では制限されません。ノート名は一覧から開いた場合は取得済みのメタデータを使い、直接開いた場合は name を参照した時に取得します。
 
-JPEG／PNG からの写真カード、既存カードへの録音データ追加、本人の既存テストのカード化には、[写真・録音・テストのヘルパ](note-editing.md#写真録音テスト) を使えます。
+## 提出箱と資料箱
 
-`APIError` には `status_code` があり、401/403/429 はそれぞれ専用の例外になります。通信失敗は `TransportError`、認証や応答形式の問題は `AuthenticationError`、`ProtocolError` です。エラー本文、資格情報、トークン付き URL は例外に含めません。資格情報をソースコード、ログ、コミットに残さないでください。
+```python
+with LoiLoNote.from_cookies() as client:
+    course = client.courses.get(course_id)
+    for assignment in course.assignments.iter(max_items=10):
+        print(assignment.name, assignment.submission_number)
+
+    folder = client.materials.get(group_id)
+    for document in folder.documents:
+        print(document.id, document.name)
+```
+
+course_id と group_id は対象の ID に置き換えてください。既知の項目は属性として扱えます。サーバーの追加フィールドは raw に残ります。未確認の項目は None になることがあります。
+
+## 検索
+
+```python
+with LoiLoNote.from_cookies() as client:
+    for hit in client.notes.search("数学"):
+        print(hit.name, hit.raw)
+
+    results = client.materials.search("数学")
+    for document in results.documents:
+        print(document.name)
+```
+
+検索には realtime extra が必要です。検索は全体が対象です。授業に紐づいた course.notes.search() は利用できません。
+
+## 編集と出力
+
+- [ノート・カード編集](note-editing.md)：ローカル編集と明示的な保存。
+- [画像・PDF 出力](rendering.md)：オフライン描画と素材の取得。
+- [API リファレンス](api-reference.md)：公開インターフェース、引数、戻り値。
+- [従来の API 一覧](endpoints.md)：リソース API にない操作と従来のメソッド。
+- [対応状況](compatibility.md)：実アカウント検証と未検証の範囲。

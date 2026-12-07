@@ -1,5 +1,20 @@
 # 描画・画像・PDF 出力
 
+## クライアントで取得したノートを描画
+
+```python
+from pathlib import Path
+
+from loilonote import LoiLoNote
+
+with LoiLoNote.from_cookies() as client:
+    note = client.notes.get(note_id)
+    note.render().save("desk.png")
+    Path("cards.pdf").write_bytes(note.pdf())
+```
+
+既定ではダウンロード済みノートの情報を使います。素材の取得が必要な場合は fetch_assets=True を指定してください。特定のカードは note.cards.render(card_id)、PDF のページ指定は note.pdf(card_ids=[card_id]) を利用できます。
+
 ## ダウンロード済みノートを描画
 
 ```python
