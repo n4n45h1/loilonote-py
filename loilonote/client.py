@@ -42,7 +42,9 @@ class LoiLoNote:
         timeout: float = 15.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
-        self._initialize(APIClient(session, timeout=timeout, transport=transport), editor)
+        self._initialize(
+            APIClient(session, timeout=timeout, transport=transport), editor
+        )
 
     def _initialize(self, api: APIClient, editor: Editor | None) -> None:
         self._api = api

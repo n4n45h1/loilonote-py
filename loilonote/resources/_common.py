@@ -78,7 +78,6 @@ class Record:
         return _name(self.raw)
 
 
-
 def _provided(**kwargs: Any) -> dict[str, Any]:
     """Omit absent option values so the protocol defaults remain effective."""
     return {key: value for key, value in kwargs.items() if value is not None}

@@ -243,9 +243,7 @@ class Notes:
             )
         )
 
-    def get(
-        self, note_id: Identifier, *, course_id: Identifier | None = None
-    ) -> Note:
+    def get(self, note_id: Identifier, *, course_id: Identifier | None = None) -> Note:
         scope = self._scope(course_id)
         return Note(
             self._api,

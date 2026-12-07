@@ -20,9 +20,7 @@ class Assignment(Record):
 
 
 class Assignments:
-    def __init__(
-        self, api: APIClient, *, course_id: Identifier | None = None
-    ) -> None:
+    def __init__(self, api: APIClient, *, course_id: Identifier | None = None) -> None:
         self._api = api
         self._course_id = course_id
 

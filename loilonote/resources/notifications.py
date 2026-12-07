@@ -51,5 +51,7 @@ class Notifications:
         """POST /push-token."""
         return self._api.web_set_push_token(token=token)
 
-    def connect(self, *, timeout: float = 15.0) -> AbstractContextManager[NotificationStream]:
+    def connect(
+        self, *, timeout: float = 15.0
+    ) -> AbstractContextManager[NotificationStream]:
         return self._api.connect_notifications(timeout=timeout)

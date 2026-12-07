@@ -331,7 +331,9 @@ class Cards(Sequence[Card]):
         self,
         card_id: str,
         *,
-        source: Literal["content", "drawn", "annotations", "naration", "bgm"] = "content",
+        source: Literal[
+            "content", "drawn", "annotations", "naration", "bgm"
+        ] = "content",
     ) -> bytes:
         return download_card_asset(
             self._note._api, self._note.archive, card_id, source=source

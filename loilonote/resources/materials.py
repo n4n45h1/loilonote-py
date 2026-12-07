@@ -31,9 +31,7 @@ class MaterialFolder(Record):
 
     @property
     def subfolders(self) -> list[MaterialFolder]:
-        return [
-            MaterialFolder(item) for item in _items(self.raw.get("subfolders", []))
-        ]
+        return [MaterialFolder(item) for item in _items(self.raw.get("subfolders", []))]
 
 
 class MaterialSearchResults(MaterialFolder):
