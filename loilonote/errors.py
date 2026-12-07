@@ -14,6 +14,10 @@ class ProtocolError(LoiLoError):
     """The server response did not match the expected protocol."""
 
 
+class NoteConflictError(ProtocolError):
+    """A private note changed after its local snapshot was loaded."""
+
+
 class TransportError(LoiLoError):
     """The network request could not be completed."""
 
