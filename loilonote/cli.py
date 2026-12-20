@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .backup import backup_note
 from .client import LoiLoNote
 from .exceptions import LoiLoError
 
@@ -28,10 +29,15 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="permit commands that modify notes",
     )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="apply write commands locally without saving to the server",
+    )
     # Repeat the global flags on every subcommand with SUPPRESS defaults so
     # they parse in either position without overwriting the global values.
     common = argparse.ArgumentParser(add_help=False)
-    for flag in ("--json", "--allow-write"):
+    for flag in ("--json", "--allow-write", "--dry-run"):
         common.add_argument(flag, action="store_true", default=argparse.SUPPRESS)
     parents = {"parents": [common]}
     sub = parser.add_subparsers(dest="command", required=True)
@@ -147,10 +153,17 @@ def _write_note(args, note_id, course, mutate) -> dict[str, Any]:
         raise SystemExit(
             "This command modifies a note. Re-run with --allow-write to permit it."
         )
+    scope = course or "self-study"
     with _client(args) as client:
-        note = client.notes.get(note_id, course_id=course or "self-study")
+        backup = backup_note(client, note_id, course_id=scope)
+        print(f"backup: {backup}", file=sys.stderr)
+        note = client.notes.get(note_id, course_id=scope)
         outcome = mutate(note)
-        note.save()
+        if args.dry_run:
+            outcome = {**outcome, "dry_run": True}
+            print("dry-run: changes were not saved", file=sys.stderr)
+        else:
+            note.save()
     return outcome
 
 

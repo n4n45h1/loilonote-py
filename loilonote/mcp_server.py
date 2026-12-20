@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from .backup import backup_note
 from .client import LoiLoNote
 from .exceptions import LoiLoError
 
@@ -149,13 +150,18 @@ def export_note(
     return str(output)
 
 
-def _write_note(note_id: str, course_id: str, mutate) -> dict[str, Any]:
+def _write_note(note_id, course_id, mutate, *, dry_run: bool = False) -> dict[str, Any]:
     if not _allow_write:
         raise LoiLoError(_WRITE_ERROR)
     with _client() as client:
+        backup = backup_note(client, note_id, course_id=course_id)
         note = client.notes.get(note_id, course_id=course_id)
         outcome = mutate(note)
-        note.save()
+        outcome["backup"] = str(backup)
+        if dry_run:
+            outcome["dry_run"] = True
+        else:
+            note.save()
     return outcome
 
 
@@ -165,8 +171,11 @@ def add_text_card(
     course_id: str | int = "self-study",
     font_size: float = 30,
     text_color: str = "#FF000000",
+    dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Add a text card to a note. Write tool: requires --allow-write."""
+    """Add a text card to a note. Write tool: requires --allow-write.
+
+    The note is backed up first; with dry_run the change is not saved."""
     return _write_note(
         note_id,
         course_id,
@@ -175,6 +184,7 @@ def add_text_card(
                 text, font_size=font_size, text_color=text_color
             ).id
         },
+        dry_run=dry_run,
     )
 
 
@@ -183,22 +193,26 @@ def set_card_text(
     card: str | int,
     text: str,
     course_id: str | int = "self-study",
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Replace a card's text keeping formatting. Write tool: requires --allow-write.
 
-    ``card`` is the 0-based index from list_cards or a card ID.
-    """
+    ``card`` is the 0-based index from list_cards or a card ID."""
     return _write_note(
         note_id,
         course_id,
         lambda note: {
             "card_id": note.cards.edit(_resolve_card(note.cards, card).id, text=text).id
         },
+        dry_run=dry_run,
     )
 
 
 def delete_card(
-    note_id: str | int, card: str | int, course_id: str | int = "self-study"
+    note_id: str | int,
+    card: str | int,
+    course_id: str | int = "self-study",
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Delete a card. Write tool: requires --allow-write."""
     return _write_note(
@@ -208,6 +222,7 @@ def delete_card(
             note.cards.delete(_resolve_card(note.cards, card).id),
             {"deleted": True},
         )[1],
+        dry_run=dry_run,
     )
 
 
