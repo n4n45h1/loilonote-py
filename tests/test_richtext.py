@@ -1,9 +1,8 @@
-import time
-
 """Text replacement semantics for the title gadget's attributed text."""
 
 import io
 import json
+import time
 import zipfile
 
 import pytest
