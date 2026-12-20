@@ -27,7 +27,7 @@ ID、表示名、デバイス ID は認証済みの本人の値を指定して�
 | --- | --- |
 | 一覧・取得 | note.cards.list(), note.cards.get(card_id) |
 | テキスト | note.cards.add_text() |
-| 色・位置 | note.cards.edit() |
+| 本文・色・位置 | note.cards.edit() |
 | 連結・解除 | note.cards.connect(), note.cards.disconnect() |
 | 入れ子・複製 | note.cards.nest(), note.cards.duplicate() |
 | 削除 | note.cards.delete() |
@@ -36,6 +36,8 @@ ID、表示名、デバイス ID は認証済みの本人の値を指定して�
 | 素材取得・描画 | note.cards.download_asset(), note.cards.render() |
 
 引数は [API リファレンス](api-reference.md) を参照してください。
+
+`note.cards.edit(card.id, text="新しい本文")` で既存テキストカードの本文を変更できます。Web 版と同じ方式で、変更部分だけを差し替えます。変更していない部分の書式（太字・色・文字サイズ）はそのまま残り、挿入した文字は編集位置の書式を引き継ぎます。
 
 ## 保存
 

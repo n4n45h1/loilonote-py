@@ -19,7 +19,7 @@ from .._formats.cards import (
     nest_card,
 )
 from .._formats.media import add_card_recording, add_photo_card, add_quiz_card
-from .._formats.note import _read_note, add_text_card, edit_card
+from .._formats.note import _read_note, add_text_card, edit_card, set_card_text
 from .._formats.strokes import add_stroke
 from ..exceptions import ProtocolError
 from ..models import Upload
@@ -126,20 +126,39 @@ class Cards(Sequence[Card]):
         self,
         card_id: str,
         *,
+        text: str | None = None,
         background_color: str | None = None,
         position: tuple[float, float] | None = None,
     ) -> Card:
+        """Edit a card locally; text edits keep existing formatting ranges.
+
+        Text replacement applies the minimal prefix/suffix diff with the web
+        client's range semantics, so formatting outside the changed part is
+        preserved and inserted text inherits the formatting at the edit point.
+        """
         editor = self._note._identity()
-        self._note._apply(
-            edit_card(
-                self._note.archive,
+        archive: bytes = self._note.archive
+        if text is not None and text != (self.get(card_id).text or ""):
+            revision = set_card_text(
+                archive,
+                card_id,
+                text,
+                updater_id=editor.user_id,
+                device_id=editor.device_id,
+            )
+            archive = revision[0].content
+        if background_color is not None or position is not None:
+            revision = edit_card(
+                archive,
                 card_id,
                 updater_id=editor.user_id,
                 device_id=editor.device_id,
                 background_color=background_color,
                 position=position,
             )
-        )
+        elif archive is self._note.archive:
+            raise ValueError("Specify text, a background color or position")
+        self._note._apply(revision)
         return self.get(card_id)
 
     def connect(self, from_id: str, to_id: str) -> None:

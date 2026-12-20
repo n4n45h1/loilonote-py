@@ -53,7 +53,7 @@ Card は id、kind、text、raw を持ちます。Assignment は id、name、sub
 | note.cards.list() | list[Card] |
 | note.cards.get(card_id) | Card |
 | note.cards.add_text(text, *, position=None, font_size=30, text_color="#FF000000") | Card |
-| note.cards.edit(card_id, *, background_color=None, position=None) | Card |
+| note.cards.edit(card_id, *, text=None, background_color=None, position=None) | Card |
 | note.cards.duplicate(card_id, *, position) | Card |
 | note.cards.connect(from_id, to_id) | None |
 | note.cards.disconnect(from_id, to_id) | None |
