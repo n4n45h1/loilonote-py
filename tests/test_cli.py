@@ -163,7 +163,11 @@ def test_note_diff_offline(tmp_path, capsys):
             "format": "note",
             "data": {
                 "frames": [
-                    {"id": "c1", "content": {"gadgets": {"title": {"text": text}}}}
+                    {
+                        "id": "c1",
+                        "content": {},
+                        "gadgets": {"title": {"text": text}},
+                    }
                 ]
             },
         }

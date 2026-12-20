@@ -365,10 +365,13 @@ def rename_note(
     note_id: str | int,
     name: str,
     course_id: str | int = "self-study",
+    dry_run: bool = False,
 ) -> dict[str, Any]:
     """Rename a note. Write tool: requires --allow-write."""
     if not _allow_write:
         raise LoiLoError(_WRITE_ERROR)
+    if dry_run:
+        return {"id": note_id, "name": name, "dry_run": True}
     _client().notes.rename(note_id, name=name)
     return {"id": note_id, "name": name}
 

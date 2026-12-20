@@ -177,9 +177,8 @@ def _card_texts(path: Path) -> dict[str, str]:
     def walk(node):
         if isinstance(node, dict):
             card_id = node.get("id")
-            content = node.get("content")
-            if card_id is not None and isinstance(content, dict):
-                gadgets = content.get("gadgets")
+            if card_id is not None:
+                gadgets = node.get("gadgets")
                 if isinstance(gadgets, dict):
                     title = gadgets.get("title")
                     if isinstance(title, dict) and isinstance(title.get("text"), str):
@@ -419,22 +418,28 @@ def main(argv: list[str] | None = None) -> int:
                         "kinds": sorted({c.kind or "unknown" for c in note.cards}),
                         "text": note.text,
                     }
-                _emit(
-                    args,
-                    data,
-                    lambda: print(
+
+                def human():
+                    print(
                         f"{data['name']} (id {data['id']}, version {data['version']}, "
                         f"{data['card_count']} cards: {', '.join(data['kinds']) or 'none'})"
-                    ),
-                )
+                    )
+                    if data["text"]:
+                        print(data["text"])
+
+                _emit(args, data, human)
             elif args.note_command == "rename":
                 if not args.allow_write:
                     raise SystemExit(
                         "This command modifies a note. Re-run with --allow-write to permit it."
                     )
-                with _client(args) as client:
-                    client.notes.rename(args.note_id, name=args.name)
-                outcome = {"id": args.note_id, "name": args.name}
+                if args.dry_run:
+                    outcome = {"id": args.note_id, "name": args.name, "dry_run": True}
+                    print("dry-run: changes were not saved", file=sys.stderr)
+                else:
+                    with _client(args) as client:
+                        client.notes.rename(args.note_id, name=args.name)
+                    outcome = {"id": args.note_id, "name": args.name}
                 _emit(args, outcome, lambda: print(f"renamed to {args.name}"))
             elif args.note_command == "duplicate-card":
                 outcome = _write_note(
