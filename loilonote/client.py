@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from uuid import uuid4
 
 import httpx
 
@@ -47,6 +48,11 @@ class LoiLoNote:
         )
 
     def _initialize(self, api: APIClient, editor: Editor | None) -> None:
+        if editor is None:
+            session = api._session
+            if session.user_id is not None and session.username is not None:
+                editor = Editor(session.user_id, session.username, uuid4().hex)
+        self._editor = editor
         self._api = api
         self.courses = Courses(api, editor=editor)
         self.users = Users(api)
