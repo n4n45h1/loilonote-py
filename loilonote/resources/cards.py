@@ -107,6 +107,7 @@ class Cards(Sequence[Card]):
         position: tuple[float, float] | None = None,
         font_size: float = 30,
         text_color: str = "#FF000000",
+        bold_spans: list[tuple[int, int]] | None = None,
     ) -> Card:
         editor = self._note._identity()
         return self._new_card(
@@ -119,8 +120,40 @@ class Cards(Sequence[Card]):
                 position=position,
                 font_size=font_size,
                 text_color=text_color,
+                bold_spans=bold_spans,
             )
         )
+
+    def add_markdown(
+        self,
+        md: str,
+        *,
+        x: float = 24,
+        y: float = 24,
+        spacing: float = 150,
+        text_color: str = "#FF000000",
+    ) -> list[Card]:
+        """Add Markdown as a vertical stack of text cards.
+
+        Headings become larger text, ``**bold**`` becomes real bold ranges.
+        Returns the added cards in order.
+        """
+        from ..markdown import markdown_to_blocks
+
+        added = []
+        offset = y
+        for block in markdown_to_blocks(md):
+            added.append(
+                self.add_text(
+                    block.text,
+                    position=(x, offset),
+                    font_size=block.font_size,
+                    text_color=text_color,
+                    bold_spans=block.bold_spans or None,
+                )
+            )
+            offset += spacing
+        return added
 
     def edit(
         self,

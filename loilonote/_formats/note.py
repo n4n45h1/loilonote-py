@@ -22,6 +22,7 @@ def add_text_card(
     position: tuple[float, float] | None = None,
     font_size: float = 30,
     text_color: str = "#FF000000",
+    bold_spans: list[tuple[int, int]] | None = None,
 ) -> tuple[Upload, int, list[str]]:
     """Return (data, version, assets) for upload_note without sending any requests."""
     if not isinstance(text, str) or not text.strip():
@@ -56,7 +57,14 @@ def add_text_card(
         card_id = str(uuid.uuid4())
     frames.append(
         _text_frame(
-            card_id, text, author_id, author_name, coordinates, font_size, foreground
+            card_id,
+            text,
+            author_id,
+            author_name,
+            coordinates,
+            font_size,
+            foreground,
+            bold_spans=bold_spans,
         )
     )
     tree.append({"id": card_id, "children": []})
@@ -241,8 +249,27 @@ def _asset_ids(data):
         yield from _asset_ids(annotation["data"])
 
 
+def _merge_spans(
+    text: str, spans: list[tuple[int, int]]
+) -> list[tuple[int, int, bool]]:
+    """Split text into (start, end, bold) segments in Python indices."""
+    points = sorted({0, len(text)} | {p for span in spans for p in span})
+    segments = []
+    for start, end in zip(points, points[1:]):
+        bold = any(start >= s and end <= e for s, e in spans)
+        segments.append((start, end, bold))
+    return segments
+
+
 def _text_frame(
-    card_id, text, author_id, author_name, coordinates, font_size, foreground
+    card_id,
+    text,
+    author_id,
+    author_name,
+    coordinates,
+    font_size,
+    foreground,
+    bold_spans=None,
 ):
     attributes = [
         {"type": "font", "value": {"bold": False, "size": font_size}},
@@ -250,6 +277,30 @@ def _text_frame(
         {"type": "paragraph_style", "value": {"line_spacing": 0}},
     ]
     utf16_length = len(text.encode("utf-16-le")) // 2
+    if bold_spans:
+        bold_index = len(attributes)
+        attributes.append({"type": "font", "value": {"bold": True, "size": font_size}})
+        attribute_ranges = []
+        for start, end, bold in _merge_spans(text, bold_spans):
+            location = len(text[:start].encode("utf-16-le")) // 2
+            length = len(text[start:end].encode("utf-16-le")) // 2
+            if length < 1:
+                continue
+            attribute_ranges.append(
+                {
+                    "index": bold_index if bold else 0,
+                    "range": {"location": location, "length": length},
+                }
+            )
+        for index in (1, 2):
+            attribute_ranges.append(
+                {"index": index, "range": {"location": 0, "length": utf16_length}}
+            )
+    else:
+        attribute_ranges = [
+            {"index": i, "range": {"location": 0, "length": utf16_length}}
+            for i in range(len(attributes))
+        ]
     return {
         "id": card_id,
         "type": "title",
@@ -274,10 +325,7 @@ def _text_frame(
                 "v_alignment": "middle",
                 "font_size": font_size,
                 "attributes": attributes,
-                "attribute_ranges": [
-                    {"index": i, "range": {"location": 0, "length": utf16_length}}
-                    for i in range(len(attributes))
-                ],
+                "attribute_ranges": attribute_ranges,
                 "enable_hanging_punctuation": True,
             },
         },

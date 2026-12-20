@@ -143,6 +143,22 @@ def _parser() -> argparse.ArgumentParser:
     diff.add_argument("old_file")
     diff.add_argument("new_file")
 
+    export_md = note_sub.add_parser(
+        "export-md", help="export a note's text as Markdown", **parents
+    )
+    export_md.add_argument("note_id")
+    export_md.add_argument("--course", help="course ID; defaults to self-study")
+    export_md.add_argument("-o", "--output", help="output path; defaults to stdout")
+
+    import_md = note_sub.add_parser(
+        "import-md", help="append Markdown as cards (write)", **parents
+    )
+    import_md.add_argument("note_id")
+    import_md.add_argument("file", help="Markdown file to import")
+    import_md.add_argument("--course", help="course ID; defaults to self-study")
+    import_md.add_argument("--x", type=float, default=24)
+    import_md.add_argument("--y", type=float, default=24)
+
     backup = sub.add_parser(
         "backup", help="download notes as .lnnote backups", **parents
     )
@@ -532,6 +548,36 @@ def main(argv: list[str] | None = None) -> int:
                         print("no differences")
 
                 _emit(args, data, human)
+            elif args.note_command == "export-md":
+                from .markdown import note_to_markdown
+
+                with _client(args) as client:
+                    note = client.notes.get(
+                        args.note_id, course_id=args.course or "self-study"
+                    )
+                    md = note_to_markdown(note)
+                if args.output:
+                    Path(args.output).write_text(md, encoding="utf-8")
+                    _emit(args, {"path": args.output}, lambda: print(args.output))
+                elif args.json:
+                    _emit(args, {"markdown": md}, lambda: None)
+                else:
+                    print(md)
+            elif args.note_command == "import-md":
+                md = Path(args.file).read_text(encoding="utf-8")
+                outcome = _write_note(
+                    args,
+                    args.note_id,
+                    args.course,
+                    lambda note: {
+                        "card_ids": [
+                            card.id
+                            for card in note.cards.add_markdown(md, x=args.x, y=args.y)
+                        ]
+                    },
+                )
+                count = len(outcome["card_ids"])
+                _emit(args, outcome, lambda: print(f"added {count} cards"))
         elif args.command == "backup":
             with _client(args) as client:
                 if args.all:

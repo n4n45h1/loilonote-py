@@ -361,6 +361,36 @@ def connect_cards(
     return _write_note(note_id, course_id, mutate, dry_run=dry_run)
 
 
+def get_note_markdown(note_id: str, course_id: str = "self-study") -> str:
+    """Export a note's text cards as Markdown with bold and heading sizes."""
+    from .markdown import note_to_markdown
+
+    return note_to_markdown(_read_note(note_id, course_id))
+
+
+def add_markdown(
+    note_id: str | int,
+    markdown: str,
+    course_id: str | int = "self-study",
+    x: float = 24,
+    y: float = 24,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Append Markdown as a stack of formatted text cards. Write tool: requires --allow-write.
+
+    Headings become larger text and ``**bold**`` becomes real bold formatting."""
+    return _write_note(
+        note_id,
+        course_id,
+        lambda note: {
+            "card_ids": [
+                card.id for card in note.cards.add_markdown(markdown, x=x, y=y)
+            ]
+        },
+        dry_run=dry_run,
+    )
+
+
 def rename_note(
     note_id: str | int,
     name: str,
@@ -388,6 +418,7 @@ READ_TOOLS = [
     search_materials,
     download_material,
     export_note,
+    get_note_markdown,
 ]
 WRITE_TOOLS = [
     add_text_card,
@@ -397,6 +428,7 @@ WRITE_TOOLS = [
     set_card_color,
     duplicate_card,
     connect_cards,
+    add_markdown,
     rename_note,
 ]
 
