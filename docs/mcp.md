@@ -44,6 +44,11 @@ Claude Code (`.mcp.json`) の例:
 | `list_assignments` | 全授業の提出箱一覧（`unsubmitted` で未提出のみ） |
 | `search_notes` | ノート全文検索 |
 | `list_cards` | ノートのカード一覧（0 始まりインデックス付き） |
+| `inspect_note` | ノートの詳細（バージョン・カード数・本文テキスト） |
+| `list_timeline` | 授業のタイムライン |
+| `list_materials` | 資料箱フォルダの中身 |
+| `search_materials` | 資料検索 |
+| `download_material` | 資料のダウンロード |
 | `export_note` | ノートを pdf / png / zip で保存 |
 
 書き込み（`--allow-write` 時のみ登録）:
@@ -53,6 +58,11 @@ Claude Code (`.mcp.json`) の例:
 | `add_text_card` | テキストカード追加 |
 | `set_card_text` | 既存カード本文の書式保持置き換え |
 | `delete_card` | カード削除 |
+| `move_card` | カードの移動 |
+| `set_card_color` | カードの背景色変更 |
+| `duplicate_card` | カードの複製 |
+| `connect_cards` | カード同士の連結 |
+| `rename_note` | ノートの改名 |
 
 ## 注意
 

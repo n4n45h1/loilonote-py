@@ -97,7 +97,100 @@ def _parser() -> argparse.ArgumentParser:
     delete.add_argument("card", help="card ID or 0-based index")
     delete.add_argument("--course", help="course ID; defaults to self-study")
 
+    inspect = note_sub.add_parser("inspect", help="detailed note info", **parents)
+    inspect.add_argument("note_id")
+    inspect.add_argument("--course", help="course ID; defaults to self-study")
+
+    rename = note_sub.add_parser("rename", help="rename a note (write)", **parents)
+    rename.add_argument("note_id")
+    rename.add_argument("name")
+
+    duplicate = note_sub.add_parser(
+        "duplicate-card", help="duplicate a card (write)", **parents
+    )
+    duplicate.add_argument("note_id")
+    duplicate.add_argument("card", help="card ID or 0-based index")
+    duplicate.add_argument("--x", type=float, required=True)
+    duplicate.add_argument("--y", type=float, required=True)
+    duplicate.add_argument("--course", help="course ID; defaults to self-study")
+
+    move = note_sub.add_parser("move-card", help="move a card (write)", **parents)
+    move.add_argument("note_id")
+    move.add_argument("card", help="card ID or 0-based index")
+    move.add_argument("--x", type=float, required=True)
+    move.add_argument("--y", type=float, required=True)
+    move.add_argument("--course", help="course ID; defaults to self-study")
+
+    color = note_sub.add_parser(
+        "set-color", help="set a card background color (write)", **parents
+    )
+    color.add_argument("note_id")
+    color.add_argument("card", help="card ID or 0-based index")
+    color.add_argument("color", help="#AARRGGBB")
+    color.add_argument("--course", help="course ID; defaults to self-study")
+
+    connect = note_sub.add_parser(
+        "connect", help="connect two cards (write)", **parents
+    )
+    connect.add_argument("note_id")
+    connect.add_argument("from_card", help="card ID or 0-based index")
+    connect.add_argument("to_card", help="card ID or 0-based index")
+    connect.add_argument("--course", help="course ID; defaults to self-study")
+
+    diff = note_sub.add_parser(
+        "diff", help="compare two local .lnnote files (offline)", **parents
+    )
+    diff.add_argument("old_file")
+    diff.add_argument("new_file")
+
+    backup = sub.add_parser(
+        "backup", help="download notes as .lnnote backups", **parents
+    )
+    backup.add_argument("--course", help="course ID; defaults to self-study")
+    backup.add_argument(
+        "--all", action="store_true", help="back up notes of every course"
+    )
+
+    materials = sub.add_parser("materials", help="materials box", **parents)
+    mat_sub = materials.add_subparsers(dest="materials_command", required=True)
+
+    mat_list = mat_sub.add_parser("list", help="list a material folder", **parents)
+    mat_list.add_argument("group_id")
+
+    mat_download = mat_sub.add_parser(
+        "download", help="download a material document", **parents
+    )
+    mat_download.add_argument("document_id")
+    mat_download.add_argument("-o", "--output", help="output path")
+
     return parser
+
+
+def _card_texts(path: Path) -> dict[str, str]:
+    """Map card ID to text for every card in a local .lnnote archive."""
+    import zipfile
+
+    with zipfile.ZipFile(path) as archive:
+        body = json.loads(archive.read("body"))
+    texts: dict[str, str] = {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            card_id = node.get("id")
+            if card_id is not None:
+                gadgets = node.get("gadgets")
+                if isinstance(gadgets, dict):
+                    title = gadgets.get("title")
+                    if isinstance(title, dict) and isinstance(title.get("text"), str):
+                        texts[str(card_id)] = title["text"]
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(body.get("data", {}))
+    return texts
 
 
 def _emit(args: argparse.Namespace, data: Any, human) -> None:
@@ -312,6 +405,194 @@ def main(argv: list[str] | None = None) -> int:
                     )[1],
                 )
                 _emit(args, outcome, lambda: print("deleted"))
+            elif args.note_command == "inspect":
+                with _client(args) as client:
+                    note = client.notes.get(
+                        args.note_id, course_id=args.course or "self-study"
+                    )
+                    data = {
+                        "id": note.id,
+                        "name": note.name,
+                        "version": note.version,
+                        "card_count": len(note.cards),
+                        "kinds": sorted({c.kind or "unknown" for c in note.cards}),
+                        "text": note.text,
+                    }
+
+                def human():
+                    print(
+                        f"{data['name']} (id {data['id']}, version {data['version']}, "
+                        f"{data['card_count']} cards: {', '.join(data['kinds']) or 'none'})"
+                    )
+                    if data["text"]:
+                        print(data["text"])
+
+                _emit(args, data, human)
+            elif args.note_command == "rename":
+                if not args.allow_write:
+                    raise SystemExit(
+                        "This command modifies a note. Re-run with --allow-write to permit it."
+                    )
+                if args.dry_run:
+                    outcome = {"id": args.note_id, "name": args.name, "dry_run": True}
+                    print("dry-run: changes were not saved", file=sys.stderr)
+                else:
+                    with _client(args) as client:
+                        client.notes.rename(args.note_id, name=args.name)
+                    outcome = {"id": args.note_id, "name": args.name}
+                _emit(args, outcome, lambda: print(f"renamed to {args.name}"))
+            elif args.note_command == "duplicate-card":
+                outcome = _write_note(
+                    args,
+                    args.note_id,
+                    args.course,
+                    lambda note: {
+                        "card_id": note.cards.duplicate(
+                            _resolve_card(note.cards, args.card).id,
+                            position=(args.x, args.y),
+                        ).id
+                    },
+                )
+                _emit(
+                    args,
+                    outcome,
+                    lambda: print(f"duplicated as card {outcome['card_id']}"),
+                )
+            elif args.note_command == "move-card":
+                outcome = _write_note(
+                    args,
+                    args.note_id,
+                    args.course,
+                    lambda note: {
+                        "card_id": note.cards.edit(
+                            _resolve_card(note.cards, args.card).id,
+                            position=(args.x, args.y),
+                        ).id
+                    },
+                )
+                _emit(args, outcome, lambda: print(f"moved card {outcome['card_id']}"))
+            elif args.note_command == "set-color":
+                outcome = _write_note(
+                    args,
+                    args.note_id,
+                    args.course,
+                    lambda note: {
+                        "card_id": note.cards.edit(
+                            _resolve_card(note.cards, args.card).id,
+                            background_color=args.color,
+                        ).id
+                    },
+                )
+                _emit(
+                    args, outcome, lambda: print(f"recolored card {outcome['card_id']}")
+                )
+            elif args.note_command == "connect":
+                outcome = _write_note(
+                    args,
+                    args.note_id,
+                    args.course,
+                    lambda note: (
+                        note.cards.connect(
+                            _resolve_card(note.cards, args.from_card).id,
+                            _resolve_card(note.cards, args.to_card).id,
+                        ),
+                        {"connected": True},
+                    )[1],
+                )
+                _emit(args, outcome, lambda: print("connected"))
+            elif args.note_command == "diff":
+                old_cards = _card_texts(Path(args.old_file))
+                new_cards = _card_texts(Path(args.new_file))
+                added = sorted(set(new_cards) - set(old_cards))
+                removed = sorted(set(old_cards) - set(new_cards))
+                changed = sorted(
+                    key
+                    for key in set(old_cards) & set(new_cards)
+                    if old_cards[key] != new_cards[key]
+                )
+                data = {
+                    "added": [{"id": k, "text": new_cards[k]} for k in added],
+                    "removed": [{"id": k, "text": old_cards[k]} for k in removed],
+                    "changed": [
+                        {"id": k, "old": old_cards[k], "new": new_cards[k]}
+                        for k in changed
+                    ],
+                }
+
+                def human():
+                    for item in data["added"]:
+                        print(f"+ {(item['text'] or '')[:60]}")
+                    for item in data["removed"]:
+                        print(f"- {(item['text'] or '')[:60]}")
+                    for item in data["changed"]:
+                        print(
+                            f"~ {(item['old'] or '')[:60]} -> {(item['new'] or '')[:60]}"
+                        )
+                    if not (data["added"] or data["removed"] or data["changed"]):
+                        print("no differences")
+
+                _emit(args, data, human)
+        elif args.command == "backup":
+            with _client(args) as client:
+                if args.all:
+                    targets = [
+                        (course["course_id"], course["name"])
+                        for course in _all_courses(client)
+                        if course["course_id"] is not None
+                    ]
+                    targets.append((None, "self-study"))
+                elif args.course:
+                    targets = [(args.course, args.course)]
+                else:
+                    targets = [(None, "self-study")]
+                written = []
+                for course_id, label in targets:
+                    for note in client.notes.list(course_id):
+                        path = write_backup(note.id, client.notes.download(note.id))
+                        written.append(
+                            {"id": note.id, "name": note.name, "path": str(path)}
+                        )
+            _emit(
+                args,
+                written,
+                lambda: [
+                    print(f"{w['id']}\t{w['name']}\t{w['path']}") for w in written
+                ],
+            )
+        elif args.command == "materials":
+            if args.materials_command == "list":
+                with _client(args) as client:
+                    folder = client.materials.get(args.group_id)
+                    data = {
+                        "documents": [dict(d.raw) for d in folder.documents],
+                        "subfolders": [dict(f.raw) for f in folder.subfolders],
+                    }
+                _emit(
+                    args,
+                    data,
+                    lambda: (
+                        [
+                            print(
+                                f"doc\t{d.raw.get('id')}\t{d.raw.get('name') or d.raw.get('title')}"
+                            )
+                            for d in folder.documents
+                        ]
+                        + [
+                            print(
+                                f"dir\t{f.raw.get('id')}\t{f.raw.get('name') or f.raw.get('title')}"
+                            )
+                            for f in folder.subfolders
+                        ]
+                    ),
+                )
+            elif args.materials_command == "download":
+                with _client(args) as client:
+                    content = client.materials.download(args.document_id)
+                output = Path(args.output or str(args.document_id))
+                if output.exists():
+                    raise SystemExit(f"Refusing to overwrite existing file: {output}")
+                output.write_bytes(content)
+                _emit(args, {"path": str(output)}, lambda: print(str(output)))
         return 0
     except LoiLoError as error:
         print(f"lnpy: {error}", file=sys.stderr)
