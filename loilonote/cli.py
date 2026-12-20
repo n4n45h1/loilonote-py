@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .backup import backup_note
+from .backup import write_backup
 from .client import LoiLoNote
 from .exceptions import LoiLoError
 
@@ -155,9 +155,10 @@ def _write_note(args, note_id, course, mutate) -> dict[str, Any]:
         )
     scope = course or "self-study"
     with _client(args) as client:
-        backup = backup_note(client, note_id, course_id=scope)
+        archive = client.notes.download(note_id)
+        backup = write_backup(note_id, archive)
         print(f"backup: {backup}", file=sys.stderr)
-        note = client.notes.get(note_id, course_id=scope)
+        note = client.notes.get(note_id, course_id=scope, archive=archive)
         outcome = mutate(note)
         if args.dry_run:
             outcome = {**outcome, "dry_run": True}
