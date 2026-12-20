@@ -21,6 +21,16 @@ Google ログイン済み Chrome と生徒アカウント1件で確認した結�
 | 対象なし・未実行 | `get_user_group_by_code` はコードなし、`get_screen_sharing_readiness` は配信なし、`get_note_group` と `list_note_group_notes` は対象グループなし。ID 指定のノート／資料スナップショット・関連サムネイルは対象 ID を確認できず、`get_attendance_cover` は出席カードなし、`connect_share` は本人専用の共有ルームが確認できず未実行。 |
 | 今回の対象外 | 提出関連 API（`list_submissions` の読み取りのみ今回より前に確認）、送信、共有設定変更、画面共有、授業参加、アカウント変更、上記以外の書き込み。 |
 
+## カード編集と CLI の検証
+
+生徒アカウントの自主学習ノートで確認しました（2025年12月）。
+
+| 対象 | 確認内容 |
+| --- | --- |
+| `cards.edit(text=...)` | 太字つき本文を実機ノートで作成し、SDK で本文を差し替えて保存。Web クライアントで開き直し、残った範囲の太字が保持されていることを目視で確認。書式範囲の計算は Web クライアントの実装と400ケースで一致（オフライン比較）。Cookie 認証（`from_cookies`）でもエディター識別情報が導出され、書き込みが成功。 |
+| CLI `lnpy` | `courses`、`assignments --unsubmitted`、`search`、`notes` を実アカウントで実行し、`--json` 出力を確認。 |
+| ノート新規作成の制約 | `create_note` で作った空ノートは構造キー（`metadata` など）が無く Web クライアントで開けない場合があります。既存ノートを雛形にした複製は正常に開けます。 |
+
 ## 読み取り API の再検証
 
 - 公開 Web バンドルの `getCoursesAttributes` は `GET /api/courses/attributes?ids=…` を定義していますが、調べた画面ではこのメソッドの通信は発生しませんでした。実サービスでは、アクセス可能な授業 ID の JSON 配列を 1 つの `ids` 値として渡すと 200（`status` に2件、`invalid_ids` は空）、スカラーとカンマ区切りは 400。SDK では `client.courses.attributes(ids=[course_id, another_course_id])` に ID のリストを渡します。
