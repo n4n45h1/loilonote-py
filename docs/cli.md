@@ -4,7 +4,7 @@
 
 ## 認証
 
-[認証ガイド](authentication.md) と同じく `connect.sid` クッキーを使います。`LOILO_COOKIE` 環境変数に設定するか、各コマンドの `--cookie` に渡してください。
+[認証ガイド](authentication.md) と同じく `connect.sid` クッキーを使います。`LOILO_COOKIE` 環境変数に設定してください。コマンド引数では受け付けません（プロセス一覧に認証情報が残るため）。
 
 ```sh
 export LOILO_COOKIE="connect.sid=..."

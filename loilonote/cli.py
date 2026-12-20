@@ -28,23 +28,30 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="permit commands that modify notes",
     )
-    parser.add_argument("--cookie", help="Cookie header; defaults to LOILO_COOKIE")
+    # Repeat the global flags on every subcommand with SUPPRESS defaults so
+    # they parse in either position without overwriting the global values.
+    common = argparse.ArgumentParser(add_help=False)
+    for flag in ("--json", "--allow-write"):
+        common.add_argument(flag, action="store_true", default=argparse.SUPPRESS)
+    parents = {"parents": [common]}
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("courses", help="list courses")
+    sub.add_parser("courses", help="list courses", **parents)
 
-    notes = sub.add_parser("notes", help="list notes")
+    notes = sub.add_parser("notes", help="list notes", **parents)
     notes.add_argument("--course", help="course ID; defaults to self-study")
 
-    assignments = sub.add_parser("assignments", help="list submission boxes")
+    assignments = sub.add_parser("assignments", help="list submission boxes", **parents)
     assignments.add_argument(
         "--unsubmitted", action="store_true", help="only unsubmitted boxes"
     )
 
-    search = sub.add_parser("search", help="search notes")
+    search = sub.add_parser("search", help="search notes", **parents)
     search.add_argument("query")
 
-    export = sub.add_parser("export", help="export a note as pdf, png or zip")
+    export = sub.add_parser(
+        "export", help="export a note as pdf, png or zip", **parents
+    )
     export.add_argument("note_id")
     export.add_argument("--format", choices=["pdf", "png", "zip"], default="pdf")
     export.add_argument("-o", "--output", help="output path")
@@ -55,27 +62,31 @@ def _parser() -> argparse.ArgumentParser:
         help="download referenced images for rendering",
     )
 
-    note = sub.add_parser("note", help="read or edit a note")
+    note = sub.add_parser("note", help="read or edit a note", **parents)
     note_sub = note.add_subparsers(dest="note_command", required=True)
 
-    show = note_sub.add_parser("show", help="list a note's cards")
+    show = note_sub.add_parser("show", help="list a note's cards", **parents)
     show.add_argument("note_id")
     show.add_argument("--course", help="course ID; defaults to self-study")
 
-    add_text = note_sub.add_parser("add-text", help="add a text card (write)")
+    add_text = note_sub.add_parser(
+        "add-text", help="add a text card (write)", **parents
+    )
     add_text.add_argument("note_id")
     add_text.add_argument("text")
     add_text.add_argument("--course", help="course ID; defaults to self-study")
     add_text.add_argument("--font-size", type=float, default=30)
     add_text.add_argument("--text-color", default="#FF000000")
 
-    set_text = note_sub.add_parser("set-text", help="replace a card's text (write)")
+    set_text = note_sub.add_parser(
+        "set-text", help="replace a card's text (write)", **parents
+    )
     set_text.add_argument("note_id")
     set_text.add_argument("card", help="card ID or 0-based index")
     set_text.add_argument("text")
     set_text.add_argument("--course", help="course ID; defaults to self-study")
 
-    delete = note_sub.add_parser("delete-card", help="delete a card (write)")
+    delete = note_sub.add_parser("delete-card", help="delete a card (write)", **parents)
     delete.add_argument("note_id")
     delete.add_argument("card", help="card ID or 0-based index")
     delete.add_argument("--course", help="course ID; defaults to self-study")
@@ -91,7 +102,7 @@ def _emit(args: argparse.Namespace, data: Any, human) -> None:
 
 
 def _client(args: argparse.Namespace) -> LoiLoNote:
-    cookie = args.cookie or os.environ.get("LOILO_COOKIE")
+    cookie = os.environ.get("LOILO_COOKIE")
     if not cookie:
         raise SystemExit(
             "LOILO_COOKIE is not set. Copy connect.sid from your browser's "
@@ -225,11 +236,11 @@ def main(argv: list[str] | None = None) -> int:
                     suffix = ".zip"
             output = Path(args.output or f"{args.note_id}{suffix}")
             if args.format == "png":
-                image.save(output)
+                image.save(output, format="PNG")
             else:
                 assert content is not None
                 output.write_bytes(content)
-            print(str(output))
+            _emit(args, {"path": str(output)}, lambda: print(str(output)))
         elif args.command == "note":
             if args.note_command == "show":
                 with _client(args) as client:

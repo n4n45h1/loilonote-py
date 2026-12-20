@@ -108,3 +108,30 @@ def test_assignments_filters_unsubmitted(monkeypatch, capsys):
     assert main(["--json", "assignments", "--unsubmitted"]) == 0
     rows = json.loads(capsys.readouterr().out)
     assert [r["title"] for r in rows] == ["Todo"]
+
+
+def test_json_flag_after_subcommand(monkeypatch, capsys):
+    def handler(request):
+        if request.url.path == "/api/courses/v3":
+            return httpx.Response(
+                200, json=[{"courses": [{"course_id": 42, "name": "Math"}]}]
+            )
+        return httpx.Response(200, json={"years": []})
+
+    client_factory(monkeypatch, handler)
+    assert main(["courses", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out[0]["course_id"] == 42
+
+
+def test_export_emits_json(monkeypatch, capsys, tmp_path):
+    def handler(request):
+        assert request.url.path in ("/api/notes/7", "/api/notes/7/export")
+        return httpx.Response(200, content=archive())
+
+    client_factory(monkeypatch, handler)
+    target = tmp_path / "out.zip"
+    assert main(["export", "7", "--format", "zip", "-o", str(target), "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out == {"path": str(target)}
+    assert target.read_bytes() == archive()
