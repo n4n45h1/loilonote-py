@@ -246,14 +246,22 @@ class Notes:
             )
         )
 
-    def get(self, note_id: Identifier, *, course_id: Identifier | None = None) -> Note:
+    def get(
+        self,
+        note_id: Identifier,
+        *,
+        course_id: Identifier | None = None,
+        archive: bytes | None = None,
+    ) -> Note:
         scope = self._scope(course_id)
+        if archive is None:
+            archive = self._api.download_note(note_id)
         return Note(
             self._api,
             note_id,
             course_id=scope,
             editor=self._editor,
-            archive=self._api.download_note(note_id),
+            archive=archive,
         )
 
     def download(self, note_id: Identifier) -> bytes:

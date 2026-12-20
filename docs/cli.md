@@ -55,7 +55,15 @@ lnpy --allow-write note set-text 123456 0 "書き換え後の本文"
 lnpy --allow-write note delete-card 123456 0
 ```
 
-書き込み前のノートは自動ではバックアップされません。必要なら先に `lnpy export <id> --format zip` で保存してください。
+## バックアップと dry-run
+
+書き込みコマンドは保存前に、サーバー上のノートを自動でバックアップします。保存先は `~/.loilonote-py/backups/`（`LOILO_BACKUP_DIR` で変更可）で、`<note_id>-<タイムスタンプ>.lnnote` というファイル名です。バックアップはノート本体のみで、参照されている画像などのアセットは含みません。
+
+`--dry-run` を付けると、変更をローカルに適用するだけでサーバーには保存しません（バックアップは取られます）。
+
+```sh
+lnpy --allow-write --dry-run note set-text 123456 0 "試し"
+```
 
 ## 注意
 

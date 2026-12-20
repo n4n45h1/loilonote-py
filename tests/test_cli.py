@@ -28,7 +28,7 @@ def archive():
 def client_factory(monkeypatch, handler):
     def factory(args):
         return LoiLoNote(
-            Session("unit-token"),
+            Session("unit-token", user_id=2, username="Own User"),
             transport=httpx.MockTransport(handler),
         )
 
@@ -135,3 +135,21 @@ def test_export_emits_json(monkeypatch, capsys, tmp_path):
     out = json.loads(capsys.readouterr().out)
     assert out == {"path": str(target)}
     assert target.read_bytes() == archive()
+
+
+def test_write_backs_up_and_dry_run_skips_save(monkeypatch, capsys, tmp_path):
+    uploads = []
+
+    def handler(request):
+        if request.url.path == "/api/notes/7":
+            return httpx.Response(200, content=archive())
+        if request.url.path.endswith("/upload"):
+            uploads.append(request.url.path)
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(200, json={})
+
+    monkeypatch.setenv("LOILO_BACKUP_DIR", str(tmp_path))
+    client_factory(monkeypatch, handler)
+    assert main(["--allow-write", "--dry-run", "note", "add-text", "7", "x"]) == 0
+    assert list(tmp_path.glob("7-*.lnnote")), "backup was not written"
+    assert not uploads, "dry-run must not upload"
