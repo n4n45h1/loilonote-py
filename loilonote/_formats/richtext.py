@@ -214,9 +214,28 @@ def replace_text(
     ]
     total = utf16_len(text)
 
-    opcodes = SequenceMatcher(None, text, new_text, autojunk=False).get_opcodes()
+    # Trim the common prefix/suffix first: typical small edits then align as
+    # clean substitutions instead of difflib's misleading insert+delete
+    # pairs, and the matcher only scans the changed middle instead of the
+    # whole text.
+    limit = min(len(text), len(new_text))
+    prefix = 0
+    while prefix < limit and text[prefix] == new_text[prefix]:
+        prefix += 1
+    suffix = 0
+    while (
+        suffix < limit - prefix
+        and text[len(text) - 1 - suffix] == new_text[len(new_text) - 1 - suffix]
+    ):
+        suffix += 1
+    old_end = len(text) - suffix if suffix else len(text)
+    new_end = len(new_text) - suffix if suffix else len(new_text)
+    opcodes = SequenceMatcher(
+        None, text[prefix:old_end], new_text[prefix:new_end], autojunk=False
+    ).get_opcodes()
     edits = [op for op in opcodes if op[0] != "equal"]
     for _, i1, i2, j1, j2 in reversed(edits):
+        i1, i2, j1, j2 = i1 + prefix, i2 + prefix, j1 + prefix, j2 + prefix
         # Positions are code point indices in the original text. Edits apply
         # right-to-left, so earlier positions stay valid, and the original
         # prefix determines the UTF-16 unit positions.

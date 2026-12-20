@@ -1,3 +1,5 @@
+import time
+
 """Text replacement semantics for the title gadget's attributed text."""
 
 import io
@@ -306,3 +308,23 @@ def test_separated_edits_keep_middle_color():
                 hit = True
         red.append(hit)
     assert red == [False, False, True, True, True, False, False]
+
+
+def test_digit_replacement_keeps_bold_on_replaced_digit():
+    text = "100円"
+    attrs, ranges = formatted(text, (1, 2))
+    new, new_attrs, new_ranges = replace_text(text, attrs, ranges, "110円")
+    assert new == "110円"
+    # the bold second digit was replaced, so bold covers the replacement and
+    # must not leak onto the untouched third digit
+    assert bold_coverage(new, new_attrs, new_ranges) == [False, True, False, False]
+
+
+def test_long_repetitive_text_append_is_fast():
+    text = "あいうえお。" * 1280  # ~7,700 characters of repetitive text
+    attrs, ranges = formatted(text, (0, len(text)))
+    start = time.monotonic()
+    new, _, new_ranges = replace_text(text, attrs, ranges, text + "、")
+    elapsed = time.monotonic() - start
+    assert new == text + "、"
+    assert elapsed < 1.0
