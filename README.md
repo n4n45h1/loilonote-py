@@ -33,6 +33,7 @@ with LoiLoNote.from_cookies() as client:
 - [基本操作](docs/usage.md)
 - [ノート・カード編集](docs/note-editing.md)
 - [CLI (`lnpy`)](docs/cli.md)
+- [MCP サーバー](docs/mcp.md)
 - [画像・PDF 出力](docs/rendering.md)
 - [API リファレンス](docs/api-reference.md)
 - [サンプル](examples/README.md)
