@@ -25,12 +25,13 @@ Claude Code (`.mcp.json`) の例:
 {
   "mcpServers": {
     "loilonote": {
-      "command": "lnpy-mcp",
-      "env": { "LOILO_COOKIE": "connect.sid=..." }
+      "command": "lnpy-mcp"
     }
   }
 }
 ```
+
+クッキーは設定ファイルに書かず、サーバーを起動する環境の `LOILO_COOKIE` 環境変数で渡してください。`.mcp.json` はリポジトリにコミットされることが多く、認証情報を書くと閲覧者全員にセッションを渡すことになります。
 
 ## ツール一覧
 

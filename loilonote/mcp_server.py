@@ -62,7 +62,7 @@ def _all_courses(client: LoiLoNote) -> list[dict[str, Any]]:
     return result
 
 
-def _resolve_card(cards, key: str):
+def _resolve_card(cards, key: str | int):
     try:
         index = int(key)
     except (ValueError, TypeError):
@@ -78,7 +78,7 @@ def list_courses() -> list[dict[str, Any]]:
         return _all_courses(client)
 
 
-def list_notes(course_id: str | None = None) -> list[dict[str, Any]]:
+def list_notes(course_id: str | int | None = None) -> list[dict[str, Any]]:
     """List notes in a course, or self-study notes when omitted."""
     with _client() as client:
         return [
@@ -126,20 +126,22 @@ def list_cards(note_id: str, course_id: str = "self-study") -> list[dict[str, An
 
 
 def export_note(
-    note_id: str,
+    note_id: str | int,
     output_path: str,
     format: str = "pdf",
-    course_id: str = "self-study",
+    course_id: str | int = "self-study",
     fetch_assets: bool = False,
 ) -> str:
     """Export a note as pdf, png or zip into output_path; returns the path."""
     if format not in ("pdf", "png", "zip"):
         raise ValueError("format must be pdf, png or zip")
+    output = Path(output_path)
+    if output.exists():
+        raise ValueError(f"Refusing to overwrite existing file: {output}")
     with _client() as client:
         note = client.notes.get(note_id, course_id=course_id)
-        output = Path(output_path)
         if format == "png":
-            note.render(fetch_assets=fetch_assets).save(output)
+            note.render(fetch_assets=fetch_assets).save(output, format="PNG")
         elif format == "pdf":
             output.write_bytes(note.pdf(fetch_assets=fetch_assets))
         else:
@@ -158,9 +160,9 @@ def _write_note(note_id: str, course_id: str, mutate) -> dict[str, Any]:
 
 
 def add_text_card(
-    note_id: str,
+    note_id: str | int,
     text: str,
-    course_id: str = "self-study",
+    course_id: str | int = "self-study",
     font_size: float = 30,
     text_color: str = "#FF000000",
 ) -> dict[str, Any]:
@@ -177,10 +179,10 @@ def add_text_card(
 
 
 def set_card_text(
-    note_id: str,
-    card: str,
+    note_id: str | int,
+    card: str | int,
     text: str,
-    course_id: str = "self-study",
+    course_id: str | int = "self-study",
 ) -> dict[str, Any]:
     """Replace a card's text keeping formatting. Write tool: requires --allow-write.
 
@@ -196,7 +198,7 @@ def set_card_text(
 
 
 def delete_card(
-    note_id: str, card: str, course_id: str = "self-study"
+    note_id: str | int, card: str | int, course_id: str | int = "self-study"
 ) -> dict[str, Any]:
     """Delete a card. Write tool: requires --allow-write."""
     return _write_note(

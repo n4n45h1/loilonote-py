@@ -96,3 +96,22 @@ def test_build_server_with_write_tools():
     assert "add_text_card" in names
     assert "set_card_text" in names
     assert "delete_card" in names
+
+
+def test_export_refuses_to_overwrite(tmp_path):
+    target = tmp_path / "exists.pdf"
+    target.write_bytes(b"important")
+    with pytest.raises(ValueError, match="overwrite"):
+        mcp_server.export_note("1", str(target), format="pdf")
+    assert target.read_bytes() == b"important"
+
+
+def test_export_zip_with_int_note_id(monkeypatch, tmp_path):
+    def handler(request):
+        assert request.url.path in ("/api/notes/7", "/api/notes/7/export")
+        return httpx.Response(200, content=archive())
+
+    install(monkeypatch, handler)
+    target = tmp_path / "out.zip"
+    assert mcp_server.export_note(7, str(target), format="zip") == str(target)
+    assert target.exists()
