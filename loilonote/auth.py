@@ -27,6 +27,8 @@ class Session:
     api_origin: str = CORE
     app_endpoints: Mapping[str, str] = field(default_factory=dict)
     locale: str = "ja-JP"
+    user_id: int | None = None
+    username: str | None = None
 
     def __post_init__(self) -> None:
         if not (self.auth_token or self.cookie):
@@ -92,8 +94,23 @@ def _session_from_html(body: str, cookie: str | None) -> Session:
                 )
             except ValueError:
                 continue
+        info = state.get("userInfo") or {}
+        user_id = info.get("user_id")
+        try:
+            user_id = int(user_id) if user_id is not None else None
+        except (TypeError, ValueError):
+            user_id = None
+        username = info.get("username")
+        if not isinstance(username, str) or not username.strip():
+            username = None
         return Session(
-            token, cookie, api_origin, endpoints, state.get("locale") or "ja-JP"
+            token,
+            cookie,
+            api_origin,
+            endpoints,
+            state.get("locale") or "ja-JP",
+            user_id,
+            username,
         )
     except (AttributeError, KeyError, TypeError, ValueError):
         raise ProtocolError("The LoiLo initial state could not be decoded") from None

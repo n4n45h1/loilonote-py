@@ -100,9 +100,12 @@ class Note:
         return "\n\n".join(card.text for card in self.cards if card.text)
 
     def _identity(self) -> Editor:
-        if self._editor is None:
+        if self._editor is not None:
+            return self._editor
+        derived = self._api.derive_editor()
+        if derived is None:
             raise ValueError("Configure an Editor for the client before editing")
-        return self._editor
+        return derived
 
     def _apply(self, revision: tuple[Upload, int, list[str]]) -> None:
         data, version, assets = revision

@@ -139,6 +139,7 @@ def test_discard_and_explicit_editor():
     assert not note.dirty and not note.cards
     assert note.save() is None
     assert client.mock_calls == []
+    client.derive_editor.return_value = None
     readonly = Note(client, 42, archive=archive())
     with pytest.raises(ValueError, match="Editor"):
         readonly.cards.add_text("Not allowed")

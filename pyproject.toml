@@ -12,6 +12,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 dependencies = ["httpx>=0.27,<1", "Pillow>=10,<13"]
 
+[project.scripts]
+lnpy = "loilonote.cli:main"
+
 [project.optional-dependencies]
 browser = ["playwright>=1.40,<2"]
 realtime = ["websockets>=15,<17", "python-socketio[client]>=5,<6"]

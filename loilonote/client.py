@@ -47,6 +47,7 @@ class LoiLoNote:
         )
 
     def _initialize(self, api: APIClient, editor: Editor | None) -> None:
+        self._editor = editor
         self._api = api
         self.courses = Courses(api, editor=editor)
         self.users = Users(api)

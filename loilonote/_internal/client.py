@@ -4,6 +4,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from os import getenv
 from typing import Any, Mapping
+from uuid import uuid4
 
 import httpx
 
@@ -15,7 +16,7 @@ from ..auth import (
     session_from_cookie,
 )
 from ..exceptions import APIError, AuthenticationError, ProtocolError
-from ..models import AppToken, Download, NoteHeaders, Upload
+from ..models import AppToken, Download, Editor, NoteHeaders, Upload
 from .operations import Operation, Operations
 from .transport import WEB, Transport
 
@@ -42,6 +43,7 @@ class APIClient(Operations):
         self._transport = Transport(transport, timeout)
         self._session = session
         self._app_tokens: dict[str, AppToken] = {}
+        self._derived_editor: Editor | None = None
 
     @classmethod
     def from_browser(
@@ -105,6 +107,16 @@ class APIClient(Operations):
                 },
             )
         return self._session
+
+    def derive_editor(self) -> Editor | None:
+        """Derive the editor identity once the session bootstrap is known."""
+        if self._derived_editor is None:
+            session = self._active_session()
+            if session.user_id is not None and session.username is not None:
+                self._derived_editor = Editor(
+                    session.user_id, session.username, uuid4().hex
+                )
+        return self._derived_editor
 
     def _app_origin(self, app_id: str) -> str:
         try:
