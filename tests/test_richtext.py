@@ -263,3 +263,46 @@ def test_set_card_text_rejects_invalid_input():
     card = body["data"]["frames"][0]["id"]
     with pytest.raises(ProtocolError, match="no editable text"):
         set_card_text(broken, card, "new", updater_id=2, device_id="device")
+
+
+def test_separated_edits_keep_middle_formatting():
+    text = "A bbb C"
+    attrs, ranges = formatted(text, (2, 5))
+    new, new_attrs, new_ranges = replace_text(text, attrs, ranges, "X bbb Y")
+    assert new == "X bbb Y"
+    # the bold middle is untouched by the edits at both ends
+    assert bold_coverage(new, new_attrs, new_ranges) == [
+        False,
+        False,
+        True,
+        True,
+        True,
+        False,
+        False,
+    ]
+
+
+def test_separated_edits_keep_middle_color():
+    text = "a RED z"
+    total = utf16_len(text)
+    attrs = [FONT, RED, STYLE]
+    ranges = [
+        {"index": 0, "range": {"location": 0, "length": total}},
+        {"index": 1, "range": {"location": 2, "length": 3}},
+        {"index": 2, "range": {"location": 0, "length": total}},
+    ]
+    new, new_attrs, new_ranges = replace_text(text, attrs, ranges, "b RED y")
+    assert new == "b RED y"
+    red = []
+    for position in range(utf16_len(new)):
+        hit = False
+        for entry in new_ranges:
+            rng = entry["range"]
+            attr = new_attrs[entry["index"]]
+            if (
+                attr["type"] == "foreground_color"
+                and rng["location"] <= position < rng["location"] + rng["length"]
+            ):
+                hit = True
+        red.append(hit)
+    assert red == [False, False, True, True, True, False, False]

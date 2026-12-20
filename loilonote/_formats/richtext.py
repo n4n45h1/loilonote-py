@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from difflib import SequenceMatcher
 from typing import Any
 
 TYPING_TYPES = ("font", "paragraph_style", "foreground_color", "language")
@@ -187,21 +188,6 @@ def pack(
     return deduped, out
 
 
-def _diff(text: str, new_text: str) -> tuple[int, int]:
-    """Common prefix/suffix lengths in Python code points."""
-    limit = min(len(text), len(new_text))
-    prefix = 0
-    while prefix < limit and text[prefix] == new_text[prefix]:
-        prefix += 1
-    suffix = 0
-    while (
-        suffix < limit - prefix
-        and text[len(text) - 1 - suffix] == new_text[len(new_text) - 1 - suffix]
-    ):
-        suffix += 1
-    return prefix, suffix
-
-
 def replace_text(
     text: str,
     attributes: list[dict[str, Any]],
@@ -212,67 +198,72 @@ def replace_text(
 ) -> tuple[str, list[dict[str, Any]], list[dict[str, Any]]]:
     """Replace ``text`` with ``new_text`` preserving formatting.
 
-    Applies the minimal prefix/suffix diff with the client's remove+insert
-    semantics; inserted text inherits the typing attributes at the insertion
-    point, falling back to ``default_attributes``. The result text always
-    equals ``new_text`` exactly; ranges only control formatting.
+    Applies a character-level diff as independent edits with the client's
+    remove+insert semantics, so unchanged parts keep their formatting even
+    when separated parts change in one call. Inserted text inherits the
+    typing attributes at its edit point, falling back to
+    ``default_attributes``. The result text always equals ``new_text``
+    exactly; ranges only control formatting.
     """
     if text == new_text:
         return text, deepcopy(attributes), deepcopy(ranges)
-    prefix, suffix = _diff(text, new_text)
-
-    tail_start = len(text) - suffix if suffix else len(text)
-    inserted_end = len(new_text) - suffix if suffix else len(new_text)
-    inserted = new_text[prefix:inserted_end]
-
-    start = utf16_len(text[:prefix])
-    remove_end = utf16_len(text[:tail_start])
-    insert_len = utf16_len(inserted)
-    total = utf16_len(text)
 
     attrs = deepcopy(attributes)
     rngs = [
         {"index": entry["index"], "range": dict(entry["range"])} for entry in ranges
     ]
+    total = utf16_len(text)
 
-    typing: list[dict[str, Any]] = []
-    removing = remove_end > start
-    if removing and start < total:
-        probe = start
-    elif start > 0:
-        probe = start - 1
-    else:
-        probe = 0
-    if total:
-        seen = set()
-        for entry in rngs:
-            attr = attrs[entry["index"]]
-            if (
-                attr["type"] in TYPING_TYPES
-                and attr["type"] not in seen
-                and _contains(entry["range"], probe)
-            ):
-                typing.append(deepcopy(attr))
-                seen.add(attr["type"])
-    if not typing and default_attributes:
-        typing = deepcopy(default_attributes)
+    opcodes = SequenceMatcher(None, text, new_text, autojunk=False).get_opcodes()
+    edits = [op for op in opcodes if op[0] != "equal"]
+    for _, i1, i2, j1, j2 in reversed(edits):
+        # Positions are code point indices in the original text. Edits apply
+        # right-to-left, so earlier positions stay valid, and the original
+        # prefix determines the UTF-16 unit positions.
+        start = utf16_len(text[:i1])
+        remove_len = utf16_len(text[i1:i2])
+        inserted = new_text[j1:j2]
+        insert_len = utf16_len(inserted)
 
-    if remove_end > start:
-        rngs = remove_range(rngs, total, start, remove_end - start)
-        total -= remove_end - start
+        removing = remove_len > 0
+        if removing and start < total:
+            probe = start
+        elif start > 0:
+            probe = start - 1
+        else:
+            probe = 0
+        typing: list[dict[str, Any]] = []
+        if total:
+            seen = set()
+            for entry in rngs:
+                attr = attrs[entry["index"]]
+                if (
+                    attr["type"] in TYPING_TYPES
+                    and attr["type"] not in seen
+                    and _contains(entry["range"], probe)
+                ):
+                    typing.append(deepcopy(attr))
+                    seen.add(attr["type"])
+        if not typing and default_attributes:
+            typing = deepcopy(default_attributes)
 
-    if insert_len:
-        base = len(attrs)
-        for attr in typing:
-            attrs.append(attr)
-        inserted_ranges = [
-            {
-                "index": base + offset,
-                "range": {"location": start, "length": insert_len},
-            }
-            for offset in range(len(typing))
-        ]
-        rngs = insert_ranges(rngs, total, start, insert_len, inserted_ranges)
+        if removing:
+            rngs = remove_range(rngs, total, start, remove_len)
+            total -= remove_len
+
+        if insert_len:
+            base = len(attrs)
+            for attr in typing:
+                attrs.append(attr)
+            inserted_ranges = [
+                {
+                    "index": base + offset,
+                    "range": {"location": start, "length": insert_len},
+                }
+                for offset in range(len(typing))
+            ]
+            rngs = insert_ranges(rngs, total, start, insert_len, inserted_ranges)
+            total += insert_len
 
     attrs, rngs = pack(attrs, rngs)
     return new_text, attrs, rngs
