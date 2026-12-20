@@ -12,6 +12,40 @@ from ..models import Upload
 from .richtext import replace_text
 
 
+def empty_archive(*, user_id: int, device_id: str) -> bytes:
+    """Build the smallest archive the official web client can open.
+
+    Real notes carry ``metadata.created_by`` in the body and ``updater`` in
+    the header; without them the web client fails with "Failed to open Note".
+    """
+    body = {
+        "format": "note",
+        "version": "3.15.0.0",
+        "data": {
+            "frames": [],
+            "tree_states": [],
+            "connections": [],
+            "metadata": {"created_by": "ipad"},
+            "favorite_items": [],
+            "fold_states": [],
+            "group_states": [],
+            "pinned_items": [],
+        },
+        "features": ["sheet", "hangingPunctuation"],
+    }
+    header = {
+        "format": "note",
+        "format_version": "3.15.0.0",
+        "updater": {"id": user_id, "device_id": device_id},
+    }
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as out:
+        out.writestr("body", json.dumps(body))
+        out.writestr("header", json.dumps(header))
+        out.writestr("version", "1")
+    return output.getvalue()
+
+
 def add_text_card(
     archive: bytes,
     text: str,

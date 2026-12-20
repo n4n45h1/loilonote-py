@@ -81,7 +81,15 @@ lnpy --allow-write note connect 123456 0 1
 
 # ノートの改名
 lnpy --allow-write note rename 123456 "新しい名前"
+
+# Markdown 連携
+lnpy note export-md 123456                    # ノートをMarkdownで出力
+lnpy note export-md 123456 -o note.md
+lnpy --allow-write note import-md 123456 README.md   # Markdownをカードとして追加
+lnpy --allow-write note create "新しいノート" --from README.md  # Markdownからノート作成
 ```
+
+Markdown 変換では、見出し（`#`）は大きめの文字、`**太字**`は実際の太字書式、箇条書きは `•` 付きテキストになります。画像・手書き・入れ子カードはMarkdownに完全変換できないため、エクスポート時はプレースホルダ行になります。
 
 ## バックアップと dry-run
 
