@@ -421,6 +421,25 @@ class Notes:
         """GET /notes/{note_id}/thumbnails/{level}."""
         return self._api.get_note_thumbnail(note_id=note_id, level=level)
 
+    def create(self, name: str, *, course_id: Identifier | None = None) -> Note:
+        """Create a new empty note that the official client can open."""
+        from .._formats.note import empty_archive
+
+        editor = self._api.derive_editor()
+        if editor is None:
+            raise ValueError("Configure an Editor for the client before editing")
+        scope = self._scope(course_id)
+        upload_scope = scope
+        result = self._api.create_note(
+            name=name,
+            version=1,
+            data=empty_archive(user_id=editor.user_id, device_id=editor.device_id),
+            **_provided(course_id=upload_scope),
+        )
+        note_id = _object(result).get("id")
+        # saving requires an explicit scope; None means self-study here
+        return self.get(note_id, course_id=scope or "self-study")
+
     def create_from_archive(
         self,
         *,

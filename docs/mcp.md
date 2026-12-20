@@ -50,6 +50,7 @@ Claude Code (`.mcp.json`) の例:
 | `search_materials` | 資料検索 |
 | `download_material` | 資料のダウンロード |
 | `export_note` | ノートを pdf / png / zip で保存 |
+| `get_note_markdown` | ノートをMarkdownとして出力 |
 
 書き込み（`--allow-write` 時のみ登録）:
 
@@ -62,6 +63,8 @@ Claude Code (`.mcp.json`) の例:
 | `set_card_color` | カードの背景色変更 |
 | `duplicate_card` | カードの複製 |
 | `connect_cards` | カード同士の連結 |
+| `add_markdown` | Markdownをカード群として追加 |
+| `create_note` | ノート作成（Markdown指定可） |
 | `rename_note` | ノートの改名 |
 
 ## 注意
