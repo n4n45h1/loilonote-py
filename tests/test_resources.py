@@ -274,3 +274,34 @@ def test_generated_resource_routes_preserve_defaults_and_arguments():
 
     with LoiLoNote(Session("unit-token"), transport=httpx.MockTransport(handler)) as c:
         assert c.courses.attributes(ids=[42, 43]) == {"status": []}
+
+
+def test_card_text_edit_keeps_formatting_and_saves():
+    client, note = editable()
+    card = note.cards.add_text("before")
+    note.cards.edit(card.id, text="before and after", background_color="#FFB3DDFC")
+    assert card.text == "before"
+    assert note.cards.get(card.id).text == "before and after"
+    assert note.dirty and client.mock_calls == []
+    note.save()
+    kwargs = client.upload_note.call_args.kwargs
+    assert kwargs["version"] == 5
+    with zipfile.ZipFile(io.BytesIO(kwargs["data"].content)) as data:
+        frames = json.loads(data.read("body"))["data"]["frames"]
+    title = frames[0]["gadgets"]["title"]
+    assert title["text"] == "before and after"
+    assert frames[0]["content"]["backcolor"] == "#FFB3DDFC"
+    total = len("before and after".encode("utf-16-le")) // 2
+    for entry in title["attribute_ranges"]:
+        rng = entry["range"]
+        assert 0 <= rng["location"] and rng["location"] + rng["length"] <= total
+
+
+def test_card_text_edit_requires_a_change():
+    client, note = editable()
+    card = note.cards.add_text("same")
+    with pytest.raises(ValueError, match="Specify"):
+        note.cards.edit(card.id, text="same")
+    with pytest.raises(ValueError, match="Specify"):
+        note.cards.edit(card.id)
+    assert client.mock_calls == []

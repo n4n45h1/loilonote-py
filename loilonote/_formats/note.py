@@ -9,6 +9,7 @@ import zipfile
 
 from ..exceptions import ProtocolError
 from ..models import Upload
+from .richtext import replace_text
 
 
 def add_text_card(
@@ -88,6 +89,54 @@ def edit_card(
             card["metadata"]["position"].update(coordinates)
     except (AttributeError, KeyError, TypeError):
         raise ProtocolError("Invalid card content or layout") from None
+    return _pack_note(
+        entries, body, header, old_version, asset_ids, updater_id, device_id
+    )
+
+
+def set_card_text(
+    archive: bytes,
+    card_id: str,
+    text: str,
+    *,
+    updater_id: int,
+    device_id: str,
+) -> tuple[Upload, int, list[str]]:
+    """Replace a text card's body in one offline revision, keeping formatting.
+
+    The edit applies the minimal prefix/suffix diff with the web client's
+    remove/insert range semantics, so formatting outside the changed part is
+    preserved and inserted text inherits the formatting at the edit point.
+    """
+    _validate_updater(updater_id, device_id)
+    if not isinstance(text, str):
+        raise ValueError("Card text must be a string")
+    entries, body, header, old_version, asset_ids = _read_note(archive)
+    card = _find_card(body, card_id)
+    try:
+        title = card["gadgets"]["title"]
+        old_text = title["text"]
+        if not isinstance(old_text, str):
+            raise TypeError
+    except (AttributeError, KeyError, TypeError):
+        raise ProtocolError("Card has no editable text") from None
+    if text == old_text:
+        raise ValueError("Card text is unchanged")
+    defaults = [
+        {"type": "font", "value": {"bold": False, "size": title.get("font_size", 30)}},
+        {"type": "paragraph_style", "value": {"line_spacing": 0}},
+        {"type": "foreground_color", "value": title.get("forecolor", "#FF000000")},
+    ]
+    new_text, attributes, ranges = replace_text(
+        old_text,
+        title.get("attributes") or [],
+        title.get("attribute_ranges") or [],
+        text,
+        default_attributes=defaults,
+    )
+    title["text"] = new_text
+    title["attributes"] = attributes
+    title["attribute_ranges"] = ranges
     return _pack_note(
         entries, body, header, old_version, asset_ids, updater_id, device_id
     )
