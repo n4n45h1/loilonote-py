@@ -115,3 +115,27 @@ def test_export_zip_with_int_note_id(monkeypatch, tmp_path):
     target = tmp_path / "out.zip"
     assert mcp_server.export_note(7, str(target), format="zip") == str(target)
     assert target.exists()
+
+
+def test_client_survives_consecutive_tool_calls(monkeypatch):
+    """Regression: the client must not be closed after the first tool call."""
+
+    def handler(request):
+        if request.url.path == "/api/courses/v3":
+            return httpx.Response(200, json=[{"courses": []}])
+        return httpx.Response(200, json={"years": []})
+
+    install(monkeypatch, handler)
+    mcp_server.list_courses()
+    assert mcp_server.list_courses() is not None
+
+
+def test_inspect_note(monkeypatch):
+    def handler(request):
+        if request.url.path == "/api/notes/7":
+            return httpx.Response(200, content=archive())
+        return httpx.Response(200, json={"note": {"title": "t"}})
+
+    install(monkeypatch, handler)
+    result = mcp_server.inspect_note("7")
+    assert result["card_count"] == 0

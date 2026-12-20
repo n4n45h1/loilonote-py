@@ -35,6 +35,21 @@ lnpy note show 123456
 lnpy export 123456 --format pdf
 lnpy export 123456 --format png -o note.png --fetch-assets
 lnpy export 123456 --format zip
+
+# ノートの詳細（名前・バージョン・カード数・本文テキスト）
+lnpy note inspect 123456
+
+# 資料箱
+lnpy materials list <group_id>
+lnpy materials download <document_id> -o file.pdf
+
+# ノートをまとめてバックアップ（.lnnote を連続ダウンロード）
+lnpy backup                 # 自主学習ノート全部
+lnpy backup --course 123456 # 授業のノート全部
+lnpy backup --all           # 全授業＋自主学習
+
+# 2つの .lnnote ファイルの差分（オフライン、ネットワーク不要）
+lnpy note diff old.lnnote new.lnnote
 ```
 
 全コマンドに `--json` を付けると機械可読な JSON を標準出力に出します。
@@ -53,6 +68,19 @@ lnpy --allow-write note set-text 123456 0 "書き換え後の本文"
 
 # カードの削除
 lnpy --allow-write note delete-card 123456 0
+
+# カードの移動・複製（座標はカード中心）
+lnpy --allow-write note move-card 123456 0 --x 400 --y 300
+lnpy --allow-write note duplicate-card 123456 0 --x 800 --y 300
+
+# カードの背景色（#AARRGGBB）
+lnpy --allow-write note set-color 123456 0 "#FFFFFF00"
+
+# カード同士の連結
+lnpy --allow-write note connect 123456 0 1
+
+# ノートの改名
+lnpy --allow-write note rename 123456 "新しい名前"
 ```
 
 ## バックアップと dry-run

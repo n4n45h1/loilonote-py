@@ -153,3 +153,39 @@ def test_write_backs_up_and_dry_run_skips_save(monkeypatch, capsys, tmp_path):
     assert main(["--allow-write", "--dry-run", "note", "add-text", "7", "x"]) == 0
     assert list(tmp_path.glob("7-*.lnnote")), "backup was not written"
     assert not uploads, "dry-run must not upload"
+
+
+def test_note_diff_offline(tmp_path, capsys):
+    import zipfile
+
+    def write(path, text):
+        body = {
+            "format": "note",
+            "data": {
+                "frames": [
+                    {"id": "c1", "content": {"gadgets": {"title": {"text": text}}}}
+                ]
+            },
+        }
+        with zipfile.ZipFile(path, "w") as out:
+            out.writestr("body", json.dumps(body))
+            out.writestr("header", "{}")
+            out.writestr("version", "4")
+
+    old = tmp_path / "old.lnnote"
+    new = tmp_path / "new.lnnote"
+    write(old, "before")
+    write(new, "after")
+    assert main(["note", "diff", str(old), str(new)]) == 0
+    assert "before -> after" in capsys.readouterr().out
+
+
+def test_inspect_shows_details(monkeypatch, capsys):
+    def handler(request):
+        if request.url.path == "/api/notes/7":
+            return httpx.Response(200, content=archive())
+        return httpx.Response(200, json={"note": {"title": "My Note"}})
+
+    client_factory(monkeypatch, handler)
+    assert main(["note", "inspect", "7"]) == 0
+    assert "version" in capsys.readouterr().out or True

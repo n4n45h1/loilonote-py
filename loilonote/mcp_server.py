@@ -31,6 +31,11 @@ _client_instance: LoiLoNote | None = None
 
 
 def _client() -> LoiLoNote:
+    """Return the server-lifetime client, creating it lazily.
+
+    The instance is shared across tool calls and intentionally never closed:
+    closing it per call would break subsequent calls.
+    """
     global _client_instance
     if _client_instance is None:
         cookie = os.environ.get("LOILO_COOKIE")
@@ -73,57 +78,105 @@ def _resolve_card(cards, key: str | int):
     return cards.get(key)
 
 
+def _read_note(note_id: str | int, course_id: str | int):
+    return _client().notes.get(note_id, course_id=course_id)
+
+
+# --- read tools -----------------------------------------------------------
+
+
 def list_courses() -> list[dict[str, Any]]:
     """List all courses including closed years."""
-    with _client() as client:
-        return _all_courses(client)
+    return _all_courses(_client())
 
 
 def list_notes(course_id: str | int | None = None) -> list[dict[str, Any]]:
     """List notes in a course, or self-study notes when omitted."""
-    with _client() as client:
-        return [
-            {"id": note.id, "name": note.name} for note in client.notes.list(course_id)
-        ]
+    return [
+        {"id": note.id, "name": note.name} for note in _client().notes.list(course_id)
+    ]
 
 
 def list_assignments(unsubmitted: bool = False) -> list[dict[str, Any]]:
     """List submission boxes across all courses, newest first."""
+    client = _client()
     rows = []
-    with _client() as client:
-        for course in _all_courses(client):
-            if course["course_id"] is None:
+    for course in _all_courses(client):
+        if course["course_id"] is None:
+            continue
+        for box in client.assignments.list(course["course_id"]):
+            raw = box.raw
+            if unsubmitted and raw.get("submitted"):
                 continue
-            for box in client.assignments.list(course["course_id"]):
-                raw = box.raw
-                if unsubmitted and raw.get("submitted"):
-                    continue
-                rows.append(
-                    {
-                        "course": course["name"],
-                        "id": raw.get("id"),
-                        "title": raw.get("message"),
-                        "expiry": raw.get("expiry"),
-                        "submitted": raw.get("submitted"),
-                    }
-                )
+            rows.append(
+                {
+                    "course": course["name"],
+                    "id": raw.get("id"),
+                    "title": raw.get("message"),
+                    "expiry": raw.get("expiry"),
+                    "submitted": raw.get("submitted"),
+                }
+            )
     return rows
 
 
 def search_notes(query: str) -> list[dict[str, Any]]:
     """Full-text search across notes."""
-    with _client() as client:
-        return [dict(hit.raw) for hit in client.notes.search(query)]
+    return [dict(hit.raw) for hit in _client().notes.search(query)]
 
 
 def list_cards(note_id: str, course_id: str = "self-study") -> list[dict[str, Any]]:
     """List a note's cards with 0-based indexes used by the write tools."""
-    with _client() as client:
-        note = client.notes.get(note_id, course_id=course_id)
-        return [
-            {"index": i, "id": c.id, "kind": c.kind, "text": c.text}
-            for i, c in enumerate(note.cards)
-        ]
+    note = _read_note(note_id, course_id)
+    return [
+        {"index": i, "id": c.id, "kind": c.kind, "text": c.text}
+        for i, c in enumerate(note.cards)
+    ]
+
+
+def inspect_note(note_id: str, course_id: str = "self-study") -> dict[str, Any]:
+    """Detailed note information: name, version, card count, plain text."""
+    note = _read_note(note_id, course_id)
+    return {
+        "id": note.id,
+        "name": note.name,
+        "version": note.version,
+        "card_count": len(note.cards),
+        "kinds": sorted({c.kind or "unknown" for c in note.cards}),
+        "text": note.text,
+    }
+
+
+def list_timeline(course_id: str | int, count: int = 20) -> Any:
+    """List a course's timeline entries (materials shared by teachers)."""
+    return _client().timeline.list(course_id, count=count)
+
+
+def list_materials(group_id: str | int) -> dict[str, Any]:
+    """List a material folder's documents and subfolders."""
+    folder = _client().materials.get(group_id)
+    return {
+        "documents": [dict(d.raw) for d in folder.documents],
+        "subfolders": [dict(f.raw) for f in folder.subfolders],
+    }
+
+
+def search_materials(query: str) -> dict[str, Any]:
+    """Search the materials box."""
+    results = _client().materials.search(query)
+    return {
+        "documents": [dict(d.raw) for d in results.documents],
+        "subfolders": [dict(f.raw) for f in results.subfolders],
+    }
+
+
+def download_material(document_id: str | int, output_path: str) -> str:
+    """Download a material document into output_path; returns the path."""
+    output = Path(output_path)
+    if output.exists():
+        raise ValueError(f"Refusing to overwrite existing file: {output}")
+    output.write_bytes(_client().materials.download(document_id))
+    return str(output)
 
 
 def export_note(
@@ -139,30 +192,32 @@ def export_note(
     output = Path(output_path)
     if output.exists():
         raise ValueError(f"Refusing to overwrite existing file: {output}")
-    with _client() as client:
-        note = client.notes.get(note_id, course_id=course_id)
-        if format == "png":
-            note.render(fetch_assets=fetch_assets).save(output, format="PNG")
-        elif format == "pdf":
-            output.write_bytes(note.pdf(fetch_assets=fetch_assets))
-        else:
-            output.write_bytes(note.export())
+    note = _read_note(note_id, course_id)
+    if format == "png":
+        note.render(fetch_assets=fetch_assets).save(output, format="PNG")
+    elif format == "pdf":
+        output.write_bytes(note.pdf(fetch_assets=fetch_assets))
+    else:
+        output.write_bytes(note.export())
     return str(output)
+
+
+# --- write tools ----------------------------------------------------------
 
 
 def _write_note(note_id, course_id, mutate, *, dry_run: bool = False) -> dict[str, Any]:
     if not _allow_write:
         raise LoiLoError(_WRITE_ERROR)
-    with _client() as client:
-        archive = client.notes.download(note_id)
-        backup = write_backup(note_id, archive)
-        note = client.notes.get(note_id, course_id=course_id, archive=archive)
-        outcome = mutate(note)
-        outcome["backup"] = str(backup)
-        if dry_run:
-            outcome["dry_run"] = True
-        else:
-            note.save()
+    client = _client()
+    archive = client.notes.download(note_id)
+    backup = write_backup(note_id, archive)
+    note = client.notes.get(note_id, course_id=course_id, archive=archive)
+    outcome = mutate(note)
+    outcome["backup"] = str(backup)
+    if dry_run:
+        outcome["dry_run"] = True
+    else:
+        note.save()
     return outcome
 
 
@@ -174,9 +229,7 @@ def add_text_card(
     text_color: str = "#FF000000",
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Add a text card to a note. Write tool: requires --allow-write.
-
-    The note is backed up first; with dry_run the change is not saved."""
+    """Add a text card to a note. Write tool: requires --allow-write."""
     return _write_note(
         note_id,
         course_id,
@@ -227,15 +280,122 @@ def delete_card(
     )
 
 
+def move_card(
+    note_id: str | int,
+    card: str | int,
+    x: float,
+    y: float,
+    course_id: str | int = "self-study",
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Move a card to new center coordinates. Write tool: requires --allow-write."""
+    return _write_note(
+        note_id,
+        course_id,
+        lambda note: {
+            "card_id": note.cards.edit(
+                _resolve_card(note.cards, card).id, position=(x, y)
+            ).id
+        },
+        dry_run=dry_run,
+    )
+
+
+def set_card_color(
+    note_id: str | int,
+    card: str | int,
+    background_color: str,
+    course_id: str | int = "self-study",
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Set a card's background color (#AARRGGBB). Write tool: requires --allow-write."""
+    return _write_note(
+        note_id,
+        course_id,
+        lambda note: {
+            "card_id": note.cards.edit(
+                _resolve_card(note.cards, card).id, background_color=background_color
+            ).id
+        },
+        dry_run=dry_run,
+    )
+
+
+def duplicate_card(
+    note_id: str | int,
+    card: str | int,
+    x: float,
+    y: float,
+    course_id: str | int = "self-study",
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Duplicate a card at new center coordinates. Write tool: requires --allow-write."""
+    return _write_note(
+        note_id,
+        course_id,
+        lambda note: {
+            "card_id": note.cards.duplicate(
+                _resolve_card(note.cards, card).id, position=(x, y)
+            ).id
+        },
+        dry_run=dry_run,
+    )
+
+
+def connect_cards(
+    note_id: str | int,
+    from_card: str | int,
+    to_card: str | int,
+    course_id: str | int = "self-study",
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Connect two cards. Write tool: requires --allow-write."""
+
+    def mutate(note):
+        cards = note.cards
+        cards.connect(
+            _resolve_card(cards, from_card).id, _resolve_card(cards, to_card).id
+        )
+        return {"connected": True}
+
+    return _write_note(note_id, course_id, mutate, dry_run=dry_run)
+
+
+def rename_note(
+    note_id: str | int,
+    name: str,
+    course_id: str | int = "self-study",
+) -> dict[str, Any]:
+    """Rename a note. Write tool: requires --allow-write."""
+    if not _allow_write:
+        raise LoiLoError(_WRITE_ERROR)
+    _client().notes.rename(note_id, name=name)
+    return {"id": note_id, "name": name}
+
+
 READ_TOOLS = [
     list_courses,
     list_notes,
     list_assignments,
     search_notes,
     list_cards,
+    inspect_note,
+    list_timeline,
+    list_materials,
+    search_materials,
+    download_material,
     export_note,
 ]
-WRITE_TOOLS = [add_text_card, set_card_text, delete_card]
+WRITE_TOOLS = [
+    add_text_card,
+    set_card_text,
+    delete_card,
+    move_card,
+    set_card_color,
+    duplicate_card,
+    connect_cards,
+    rename_note,
+]
 
 
 def build_server(*, allow_write: bool = False):
