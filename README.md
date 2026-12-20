@@ -6,11 +6,11 @@ Python 3.10 以上（CI: 3.10–3.13）。
 
 ## インストール
 
-リポジトリのルートで実行します。
-
 ```sh
-python -m pip install .
+python -m pip install 'git+https://github.com/n4n45h1/loilonote-py.git'
 ```
+
+リポジトリをクローンしている場合は、ルートで `python -m pip install .` でもインストールできます。
 
 ## クイックスタート
 

@@ -1,14 +1,23 @@
 # インストール
 
-リポジトリのルートで `python -m pip install .` を実行すると基本機能を利用できます。追加機能は必要なものだけインストールしてください。
+PyPI には公開していません。GitHub から直接インストールできます。
+
+```sh
+python -m pip install 'git+https://github.com/n4n45h1/loilonote-py.git'
+```
+
+リポジトリをクローンして開発する場合は、ルートで `python -m pip install .` を実行します。追加機能は必要なものだけインストールしてください。
 
 | 用途 | コマンド |
 | --- | --- |
 | 基本 SDK | `python -m pip install .` |
 | Chrome 連携 | `python -m pip install '.[browser]'` |
 | 検索・通知・共同編集接続 | `python -m pip install '.[realtime]'` |
-| 両方 | `python -m pip install '.[browser,realtime]'` |
+| MCP サーバー (`lnpy-mcp`) | `python -m pip install '.[mcp]'` |
+| すべて | `python -m pip install '.[browser,realtime,mcp]'` |
 | 開発 | `python -m pip install '.[dev]'` |
+
+基本 SDK のインストールにはコマンドライン `lnpy` が含まれます。使い方は [CLI ガイド](cli.md) を参照してください。GitHub からの直接インストールでも extras を指定できます（例: `'loilonote[browser] @ git+https://github.com/n4n45h1/loilonote-py.git'`）。
 
 ## 依存関係
 
